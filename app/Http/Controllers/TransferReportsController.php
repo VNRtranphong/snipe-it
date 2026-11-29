@@ -132,7 +132,8 @@ class TransferReportsController extends Controller
             'items' => 'nullable|array',
         ]);
         try {
-            $this->transfers->update($document, $validated['doc'], $validated['items'] ?? [], $request->user()?->id);
+            // validated() keeps only doc.doc_date (the one nested rule): take the whole header from the request.
+            $this->transfers->update($document, (array) $request->input('doc', []), (array) ($validated['items'] ?? []), $request->user()?->id);
         } catch (\Throwable $e) {
             return redirect()->back()->withInput()->with('error', $e->getMessage());
         }

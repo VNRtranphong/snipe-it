@@ -42,8 +42,10 @@
             </div>
         @endif
 
-        <form method="POST" action="{{ route('transfers.update', $doc['id']) }}" class="bb-form">
+        <form method="POST" action="{{ route('transfers.update', $doc['id']) }}" class="bb-form" id="bb-form">
             @csrf
+            {{-- set to 1 by the "Lưu & xuất" buttons (a clicked button may be disabled on submit and then not sent) --}}
+            <input type="hidden" name="export" value="0" id="bb-export">
             <div class="box box-default">
                 <div class="box-header with-border">
                     <h2 class="box-title">
@@ -54,7 +56,7 @@
                         <a href="{{ route('transfers.index') }}#tr-docs" class="btn btn-default btn-sm">&laquo; Danh sách</a>
                         @if ($editable)
                             {{-- saves the form first, so what is typed is in the file --}}
-                            <button type="submit" name="export" value="1" class="btn btn-success btn-sm">
+                            <button type="submit" class="btn btn-success btn-sm bb-export-btn">
                                 <i class="fas fa-file-excel" aria-hidden="true"></i> Lưu &amp; xuất Excel in trình ký
                             </button>
                         @else
@@ -202,7 +204,7 @@
 
                     @if ($editable)
                         <button type="submit" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Lưu biên bản</button>
-                        <button type="submit" name="export" value="1" class="btn btn-success" style="margin-left:6px"><i class="fas fa-file-excel" aria-hidden="true"></i> Lưu &amp; xuất Excel</button>
+                        <button type="submit" class="btn btn-success bb-export-btn" style="margin-left:6px"><i class="fas fa-file-excel" aria-hidden="true"></i> Lưu &amp; xuất Excel</button>
                     @elseif ($locked)
                         <p class="text-muted">Biên bản đã nhận lại bản ký nên không sửa được. Bỏ đánh dấu "đã nhận lại" nếu cần sửa.</p>
                     @endif
@@ -248,6 +250,12 @@
 @section('moar_scripts')
 <script nonce="{{ csrf_token() }}">
     (function () {
+        var exportFlag = document.getElementById('bb-export');
+        document.querySelectorAll('#bb-form button[type="submit"]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (exportFlag) { exportFlag.value = btn.classList.contains('bb-export-btn') ? '1' : '0'; }
+            });
+        });
         document.querySelectorAll('.bb-delete').forEach(function (box) {
             box.addEventListener('change', function () { box.closest('tr').classList.toggle('bb-del', box.checked); });
         });
