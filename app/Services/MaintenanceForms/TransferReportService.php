@@ -345,14 +345,28 @@ class TransferReportService
             return [];
         }
 
-        $locations = Location::withTrashed()->with('parent')->whereIn('id', array_filter(array_unique($locIds)))->get()->keyBy('id');
         $assets = Asset::withTrashed()->with(['model.category', 'supplier', 'status'])->whereIn('id', array_unique($assetIds))->get()->keyBy('id');
+        foreach ($assets as $a) {
+            $locIds[] = $a->rtd_location_id;
+        }
+        $locations = Location::withTrashed()->with('parent')->whereIn('id', array_filter(array_unique($locIds)))->get()->keyBy('id');
         $users = User::withTrashed()->whereIn('id', array_filter(array_unique($userIds)))->get()->keyBy('id');
         $docOf = $this->documentsOfLogs(array_map(fn ($p) => (int) $p[0]->id, $parsed));
 
         $rows = [];
         foreach ($parsed as [$log, $move]) {
             $asset = $assets[(int) $log->item_id] ?? null;
+            // "Checked out on asset creation" is the first placement, not a move.
+            if ($move['from'] === null && $move['kind'] === 'checkout' && str_contains(Str::lower((string) $log->note), 'asset creation')) {
+                continue;
+            }
+            // A checkin sends the asset back to its Default Location.
+            if ($move['to'] === null && $move['kind'] === 'checkin' && $asset?->rtd_location_id) {
+                $move['to'] = (int) $asset->rtd_location_id;
+                if ($move['to'] === $move['from']) {
+                    continue;
+                }
+            }
             $from = self::placeOf($move['from'] ? ($locations[$move['from']] ?? null) : null);
             $to = self::placeOf($move['to'] ? ($locations[$move['to']] ?? null) : null);
             $targetUser = str_ends_with((string) $log->target_type, 'User') ? ($users[(int) $log->target_id] ?? null) : null;
