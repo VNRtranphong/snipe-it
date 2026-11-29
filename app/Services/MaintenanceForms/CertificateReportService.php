@@ -129,14 +129,19 @@ class CertificateReportService
     public static function summarize(array $rows, array $fields, Carbon $today): array
     {
         $limit = $today->copy()->addMonths(self::MONTHS_AHEAD);
+        $yearNow = (int) $today->format('Y');
         $list = [];
         $unreadable = [];
+        $byYear = [];
         foreach ($rows as $r) {
             if (! $r['expires'] instanceof Carbon) {
                 $unreadable[] = $r;
 
                 continue;
             }
+            // Budget view: count every readable certificate by the calendar year
+            // it expires in, past ones folded into the current year or earlier.
+            $byYear[(int) $r['expires']->format('Y')] = ($byYear[(int) $r['expires']->format('Y')] ?? 0) + 1;
             if ($r['expires']->gt($limit)) {
                 continue;
             }
@@ -146,11 +151,14 @@ class CertificateReportService
             $list[] = $r;
         }
         usort($list, fn ($a, $b) => $a['days_left'] <=> $b['days_left'] ?: strnatcasecmp($a['site'], $b['site']));
+        ksort($byYear);
 
         return [
             'fields' => $fields,
             'rows' => $list,
             'unreadable' => $unreadable,
+            'by_year' => $byYear,
+            'year_now' => $yearNow,
             'expired' => count(array_filter($list, fn ($r) => $r['state'] === 'expired')),
             'urgent' => count(array_filter($list, fn ($r) => $r['state'] === 'urgent')),
             'soon' => count(array_filter($list, fn ($r) => $r['days_left'] >= 0)),

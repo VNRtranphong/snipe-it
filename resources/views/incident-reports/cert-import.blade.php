@@ -115,6 +115,13 @@
                                 <label><input type="checkbox" name="attach" value="1" checked>
                                     Đính kèm file cert gốc vào tab <strong>Files</strong> của từng server (kèm thumbprint; file giống hệt đã có thì bỏ qua)</label>
                             </div>
+                            @php $hasZip = false; foreach ($preview['entries'] as $pe) { if (! empty($pe['zips'])) { $hasZip = true; break; } } @endphp
+                            @if ($hasZip)
+                                <div class="checkbox" style="margin-top:0">
+                                    <label><input type="checkbox" name="attach_zip" value="1" checked>
+                                        Đính kèm luôn <strong>file .zip gốc</strong> vào đúng server mà nó chứa cert (lưu trữ nguyên cục, byte giữ nguyên)</label>
+                                </div>
+                            @endif
                             <button type="submit" class="btn btn-success"><i class="fas fa-save" aria-hidden="true"></i> Cập nhật hạn certificate cho các dòng đã chọn</button>
                             <span class="text-muted" style="font-size:12px; margin-left:6px">Lần sửa được ghi vào lịch sử của từng tài sản.</span>
                         @endif

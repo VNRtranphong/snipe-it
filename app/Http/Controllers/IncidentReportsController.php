@@ -196,7 +196,8 @@ class IncidentReportsController extends Controller
         ], ['files.required' => 'Chọn ít nhất 1 file certificate.']);
 
         $files = CertificateImportService::readUploads($request->file('files', []));
-        $preview = $import->preview($files);
+        $archives = CertificateImportService::readArchives($request->file('files', []));
+        $preview = $import->preview($files, $archives);
 
         // Originals kept in a temp folder until "Cập nhật" (for attaching them to the servers).
         self::cleanCertTemp();
@@ -209,8 +210,13 @@ class IncidentReportsController extends Controller
                 $hashes[hash('sha256', $bytes)] = $bytes;
             }
         }
+        foreach ($archives as $zbytes) {
+            if ($zbytes !== '') {
+                $hashes[hash('sha256', $zbytes)] = $zbytes;
+            }
+        }
         foreach ($preview['entries'] as $e) {
-            foreach ($e['files'] as $f) {
+            foreach (array_merge($e['files'], $e['zips'] ?? []) as $f) {
                 if (isset($hashes[$f['hash']])) {
                     file_put_contents($dir.DIRECTORY_SEPARATOR.$f['hash'], $hashes[$f['hash']]);
                 }
@@ -221,7 +227,7 @@ class IncidentReportsController extends Controller
         $allowed = [];
         foreach ($preview['entries'] as $e) {
             if ($e['state'] !== 'no_field') {
-                $allowed[$e['asset_id']] = ['date' => $e['new'], 'files' => $e['files']];
+                $allowed[$e['asset_id']] = ['date' => $e['new'], 'files' => $e['files'], 'zips' => $e['zips'] ?? []];
             }
         }
         $request->session()->put('cert_import', ['token' => $token, 'assets' => $allowed]);
@@ -243,12 +249,20 @@ class IncidentReportsController extends Controller
         try {
             $result = $import->apply(array_map(fn ($c) => $c['date'], $chosen));
             $attached = 0;
-            if ($request->boolean('attach')) {
+            $zipsAttached = 0;
+            $bytesOf = fn (string $hash) => is_file($dir.DIRECTORY_SEPARATOR.$hash) ? (string) file_get_contents($dir.DIRECTORY_SEPARATOR.$hash) : null;
+            $store = self::getMapStoragePath()['assets'];
+            if ($request->boolean('attach') || $request->boolean('attach_zip')) {
                 foreach ($chosen as $id => $c) {
-                    if ($asset = \App\Models\Asset::find($id)) {
-                        $attached += $import->attach($asset, $c['files'],
-                            fn (string $hash) => is_file($dir.DIRECTORY_SEPARATOR.$hash) ? (string) file_get_contents($dir.DIRECTORY_SEPARATOR.$hash) : null,
-                            self::getMapStoragePath()['assets']);
+                    $asset = \App\Models\Asset::find($id);
+                    if (! $asset) {
+                        continue;
+                    }
+                    if ($request->boolean('attach')) {
+                        $attached += $import->attach($asset, $c['files'], $bytesOf, $store);
+                    }
+                    if ($request->boolean('attach_zip') && ! empty($c['zips'])) {
+                        $zipsAttached += $import->attach($asset, $c['zips'], $bytesOf, $store, 'zip');
                     }
                 }
             }
@@ -257,7 +271,10 @@ class IncidentReportsController extends Controller
         } finally {
             self::removeDir($dir);
         }
-        $msg = 'Đã cập nhật hạn certificate cho '.$result['updated'].' server'.($request->boolean('attach') ? ', đính kèm '.$attached.' file cert (file đã có sẵn thì bỏ qua)' : '').'.';
+        $msg = 'Đã cập nhật hạn certificate cho '.$result['updated'].' server'
+            .($request->boolean('attach') ? ', đính kèm '.$attached.' file cert' : '')
+            .($request->boolean('attach_zip') && $zipsAttached ? ', '.$zipsAttached.' file zip gốc' : '')
+            .(($request->boolean('attach') || $request->boolean('attach_zip')) ? ' (file đã có sẵn thì bỏ qua)' : '').'.';
         if ($result['failed']) {
             return redirect()->route('incident-reports.index')->with('warning', $msg.' Lỗi: '.implode('; ', $result['failed']));
         }

@@ -522,6 +522,44 @@
                     </div>
                 </div>
                 <div class="box-body">
+                    @if (! empty($certs['by_year']))
+                        @php
+                            $byYear = $certs['by_year'];
+                            $yNow = $certs['year_now'] ?? (int) date('Y');
+                            $past = 0;
+                            $later = 0;
+                            $windowEnd = $yNow + 4;
+                            foreach ($byYear as $yy => $nn) {
+                                if ($yy < $yNow) { $past += $nn; }
+                                elseif ($yy > $windowEnd) { $later += $nn; }
+                            }
+                            $nextYear = $byYear[$yNow + 1] ?? 0;
+                        @endphp
+                        <div style="border:1px solid rgba(128,128,128,.25); border-radius:6px; padding:10px 12px; margin-bottom:12px">
+                            <div style="font-weight:600; margin-bottom:6px">
+                                <i class="fas fa-coins" aria-hidden="true"></i> Dự trù gia hạn / thay thế certificate theo năm
+                                @if ($nextYear > 0)
+                                    — năm sau ({{ $yNow + 1 }}) có <span class="label label-primary">{{ $nextYear }}</span> server hết hạn
+                                @endif
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center">
+                                @if ($past > 0)
+                                    <span class="label label-danger" title="Đã hết hạn hoặc trong năm nay">≤{{ $yNow }}: {{ $past + ($byYear[$yNow] ?? 0) }}</span>
+                                @elseif (! empty($byYear[$yNow]))
+                                    <span class="label label-warning">{{ $yNow }} (năm nay): {{ $byYear[$yNow] }}</span>
+                                @endif
+                                @for ($y = $yNow + 1; $y <= $windowEnd; $y++)
+                                    <span class="label {{ $y === $yNow + 1 ? 'label-primary' : 'label-default' }}" style="font-weight:600">{{ $y }}: {{ $byYear[$y] ?? 0 }}</span>
+                                @endfor
+                                @if ($later > 0)
+                                    <span class="label label-default">&gt;{{ $windowEnd }}: {{ $later }}</span>
+                                @endif
+                            </div>
+                            <p class="text-muted" style="font-size:12px; margin:6px 0 0">
+                                Đếm theo năm hết hạn của cert (mọi server còn dùng, không chỉ trong 6 tháng tới). Dùng con số năm sau để lập ngân sách gia hạn/thay máy.
+                            </p>
+                        </div>
+                    @endif
                     @if (count($certs['rows']))
                         <div class="table-responsive">
                             <table class="table table-striped table-hover table-condensed">

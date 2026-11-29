@@ -113,6 +113,34 @@ class CertificateImportService
     }
 
     /**
+     * The original .zip uploads, whole and unchanged (name => bytes), so they can
+     * be stored on the asset as-is. Non-zip uploads are ignored here.
+     *
+     * @param  array<int, \Illuminate\Http\UploadedFile>  $uploads
+     * @return array<string, string>
+     */
+    public static function readArchives(array $uploads): array
+    {
+        $zips = [];
+        foreach ($uploads as $up) {
+            $name = (string) $up->getClientOriginalName();
+            if (Str::lower(pathinfo($name, PATHINFO_EXTENSION)) !== 'zip') {
+                continue;
+            }
+            try {
+                $bytes = (string) file_get_contents((string) $up->getRealPath());
+            } catch (\Throwable $e) {
+                continue;
+            }
+            if ($bytes !== '') {
+                $zips[$name] = $bytes;
+            }
+        }
+
+        return $zips;
+    }
+
+    /**
      * Device certificates found in one file (PEM with one or more blocks, or DER).
      *
      * @return list<array{cn: string, serials: list<string>, model: string, not_before: ?Carbon, not_after: Carbon, issuer: string}>
@@ -204,6 +232,12 @@ class CertificateImportService
         if (isset($parts[1]) && preg_match('/^[A-Za-z]+-([A-Za-z0-9]+)_/', $parts[1], $m)) {
             return $m[1]; // Dolby-IMS3000_… => IMS3000
         }
+        if (preg_match('/\bICMP\b/i', $cn)) {
+            return 'ICMP'; // Barco: "SM PR.Barco-ICMP.9731518983"
+        }
+        if (preg_match('/\bIMB[_-]/i', $cn)) {
+            return 'IMB'; // Doremi/Dolby IMB: "…IMB-261682…" / "…IMB_MPEG-261682…"
+        }
 
         return isset($parts[2]) && preg_match('/^[A-Z]{1,4}\d{3,5}[A-Z]?$/i', $parts[2]) ? strtoupper($parts[2]) : '';
     }
@@ -214,7 +248,11 @@ class CertificateImportService
      * @param  array<string, string>  $files  name => bytes
      * @return array{field: array<string, mixed>|null, entries: list<array<string, mixed>>, problems: list<array{file: string, reason: string}>}
      */
-    public function preview(array $files): array
+    /**
+     * @param  array<string, string>  $files    name => bytes of certificate files
+     * @param  array<string, string>  $archives name => bytes of the original .zip uploads
+     */
+    public function preview(array $files, array $archives = []): array
     {
         $field = self::field();
         $problems = [];
@@ -294,9 +332,21 @@ class CertificateImportService
             $key = (int) $asset->id;
             $date = $c['not_after']->copy()->setTimezone(config('app.timezone') ?: 'UTC');
             $fileRef = ['name' => $c['file'], 'hash' => $c['file_hash'], 'sha256' => $c['sha256'], 'sha1' => $c['sha1'], 'cn' => $c['cn'], 'expires' => $date->format('Y-m-d')];
+            // If this certificate came out of a .zip, remember that archive so it
+            // can be attached whole to the same server.
+            $zipRef = null;
+            if ($archives && str_contains((string) $c['file'], ' › ')) {
+                $zipName = trim(explode(' › ', (string) $c['file'], 2)[0]);
+                if (isset($archives[$zipName])) {
+                    $zipRef = ['name' => $zipName, 'hash' => hash('sha256', $archives[$zipName])];
+                }
+            }
             if (isset($entries[$key])) {
                 if (! in_array($c['file_hash'], array_column($entries[$key]['files'], 'hash'), true)) {
                     $entries[$key]['files'][] = $fileRef;
+                }
+                if ($zipRef && ! in_array($zipRef['hash'], array_column($entries[$key]['zips'], 'hash'), true)) {
+                    $entries[$key]['zips'][] = $zipRef;
                 }
                 if ($date->lt($entries[$key]['expires'])) {
                     $entries[$key]['expires'] = $date;
@@ -324,6 +374,7 @@ class CertificateImportService
                 'cn' => $c['cn'],
                 'sha256' => $c['sha256'],
                 'files' => [$fileRef],
+                'zips' => $zipRef ? [$zipRef] : [],
                 'expires' => $date,
                 'current' => $current,
                 'has_field' => (bool) $hasField,
@@ -386,7 +437,7 @@ class CertificateImportService
      * @param  list<array{name: string, hash: string, sha256: string, sha1: string, cn: string, expires: string}>  $files
      * @param  callable(string): ?string  $bytesOf  file hash => bytes
      */
-    public function attach(Asset $asset, array $files, callable $bytesOf, string $storagePath): int
+    public function attach(Asset $asset, array $files, callable $bytesOf, string $storagePath, string $label = 'cert'): int
     {
         $attached = 0;
         foreach ($files as $f) {
@@ -401,11 +452,25 @@ class CertificateImportService
             if ($bytes === null || $bytes === '') {
                 continue;
             }
-            $base = (string) preg_replace('/^.*› /u', '', $f['name']);
-            $ext = Str::lower(pathinfo($base, PATHINFO_EXTENSION)) ?: 'pem';
-            $fileName = 'asset-'.$asset->id.'-'.Str::random(8).'-'.Str::slug(pathinfo($base, PATHINFO_FILENAME)).'.'.$ext;
+            // Keep the original file name (case, underscores…) so the download is
+            // recognisable; only prefix "asset-{id}-" to avoid clashes between
+            // servers that share one storage folder, and swap characters that are
+            // unsafe in a path. Bytes are stored unchanged.
+            $base = (string) preg_replace('/^.*› /u', '', $f['name']);       // drop "archive.zip › " of a zip entry
+            $base = basename(str_replace('\\', '/', $base));
+            $base = (string) preg_replace('/[^A-Za-z0-9._-]+/', '_', $base);
+            $base = ltrim($base, '.');
+            if ($base === '') {
+                $base = 'certificate.pem';
+            }
+            $fileName = 'asset-'.$asset->id.'-'.$base;
+            if (\Illuminate\Support\Facades\Storage::exists($storagePath.$fileName)) {
+                $suffix = '-'.substr($f['hash'], 0, 6);
+                $dot = strrpos($fileName, '.');
+                $fileName = $dot !== false ? substr($fileName, 0, $dot).$suffix.substr($fileName, $dot) : $fileName.$suffix;
+            }
             \Illuminate\Support\Facades\Storage::put($storagePath.$fileName, $bytes);
-            $asset->logUpload($fileName, self::attachNote($f));
+            $asset->logUpload($fileName, $label === 'zip' ? self::attachZipNote($f) : self::attachNote($f));
             $attached++;
         }
 
@@ -419,6 +484,13 @@ class CertificateImportService
             ."\nHết hạn: ".Carbon::parse($f['expires'])->format('d/m/Y')
             ."\nThumbprint SHA-256: ".$f['sha256']
             ."\nThumbprint SHA-1: ".$f['sha1']
+            ."\nFile SHA-256: ".$f['hash'];
+    }
+
+    /** Note for an original .zip archive attached whole to the asset. */
+    public static function attachZipNote(array $f): string
+    {
+        return 'Certificate KDM (file .zip gốc): '.$f['name']
             ."\nFile SHA-256: ".$f['hash'];
     }
 
