@@ -188,8 +188,22 @@ class TransferReportsController extends Controller
         if ($data === null) {
             return redirect()->route('transfers.index')->with('error', 'Không tìm thấy biên bản.');
         }
+        $template = resource_path('templates/transfers/BB_Dieu_chuyen.xlsx');
+        if (! is_file($template)) {
+            return redirect()->route('transfers.edit', $document)
+                ->with('error', 'Không tìm thấy file mẫu '.$template.' trên server (chưa pull file BB_Dieu_chuyen.xlsx?).');
+        }
         $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'bbdc_'.Str::random(16).'.xlsx';
-        TransferReportService::export($data, resource_path('templates/transfers/BB_Dieu_chuyen.xlsx'), $path);
+        try {
+            TransferReportService::export($data, $template, $path);
+        } catch (\Throwable $e) {
+            Log::error('Transfer export failed: '.$e->getMessage(), ['exception' => $e]);
+            @unlink($path);
+
+            // Show the real reason instead of a blank error page.
+            return redirect()->route('transfers.edit', $document)
+                ->with('error', 'Không xuất được file Excel: '.$e->getMessage().' ('.basename($e->getFile()).':'.$e->getLine().')');
+        }
 
         return response()->download($path, TransferReportService::fileName($data['doc']))->deleteFileAfterSend(true);
     }
