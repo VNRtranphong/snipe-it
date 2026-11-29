@@ -318,8 +318,20 @@ class XlsxTemplateFiller
     /** Keep only $sheet visible and make it the active tab. */
     public function showOnlySheet(string $sheet): self
     {
-        if (! isset($this->sheetParts[$sheet])) {
-            throw new RuntimeException("Sheet not found: {$sheet}");
+        return $this->showSheets([$sheet], $sheet);
+    }
+
+    /**
+     * Keep only the given sheets visible (the others hidden), $active opened first.
+     *
+     * @param  list<string>  $sheets
+     */
+    public function showSheets(array $sheets, string $sheet): self
+    {
+        foreach (array_merge($sheets, [$sheet]) as $name) {
+            if (! isset($this->sheetParts[$name])) {
+                throw new RuntimeException("Sheet not found: {$name}");
+            }
         }
 
         $wb = $this->doc('xl/workbook.xml');
@@ -328,9 +340,12 @@ class XlsxTemplateFiller
 
         foreach ($xp->query('/m:workbook/m:sheets/m:sheet') as $i => $node) {
             /** @var DOMElement $node */
-            if ($node->getAttribute('name') === $sheet) {
-                $node->removeAttribute('state');
+            $name = $node->getAttribute('name');
+            if ($name === $sheet) {
                 $activeIndex = $i;
+            }
+            if (in_array($name, $sheets, true)) {
+                $node->removeAttribute('state');
             } else {
                 $node->setAttribute('state', 'hidden');
             }

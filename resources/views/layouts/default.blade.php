@@ -576,20 +576,34 @@
                                 </li>
                             @endif
 
-                            {{-- Báo cáo sự cố: visible to every logged-in user --}}
-                            <li{!! (request()->is('incident-reports*') ? ' class="active" aria-current="page"' : '') !!}>
-                                <a href="{{ route('incident-reports.index') }}">
+                            {{-- Sự cố & cam kết: KPI năm (main) > Báo cáo sự cố, Thống kê sự cố. Visible to every logged-in user. --}}
+                            @php $incidentMenu = request()->is('incident-kpi*') || (request()->is('incident-reports*') && ! request()->is('incident-reports/inventory*')) || request()->is('incident-stats*'); @endphp
+                            <li class="treeview{{ $incidentMenu ? ' active menu-open' : '' }}">
+                                <a href="#">
                                     <i class="fas fa-exclamation-triangle fa-fw" aria-hidden="true"></i>
-                                    <span>Báo cáo sự cố</span>
+                                    <span>Sự cố &amp; cam kết</span>
+                                    <x-icon type="angle-left" class="pull-right fa-fw"/>
                                 </a>
-                            </li>
-
-                            {{-- Thống kê sự cố: so sánh theo năm --}}
-                            <li{!! (request()->is('incident-stats*') ? ' class="active" aria-current="page"' : '') !!}>
-                                <a href="{{ route('incident-stats.index') }}">
-                                    <i class="fas fa-chart-line fa-fw" aria-hidden="true"></i>
-                                    <span>Thống kê sự cố</span>
-                                </a>
+                                <ul class="treeview-menu">
+                                    <li{!! (request()->is('incident-kpi*') ? ' class="active" aria-current="page"' : '') !!}>
+                                        <a href="{{ route('incident-kpi.index') }}">
+                                            <i class="fas fa-bullseye fa-fw" aria-hidden="true"></i>
+                                            Cam kết &amp; KPI năm
+                                        </a>
+                                    </li>
+                                    <li{!! (request()->is('incident-reports*') && ! request()->is('incident-reports/inventory*') ? ' class="active" aria-current="page"' : '') !!}>
+                                        <a href="{{ route('incident-reports.index') }}">
+                                            <i class="fas fa-list fa-fw" aria-hidden="true"></i>
+                                            Báo cáo sự cố
+                                        </a>
+                                    </li>
+                                    <li{!! (request()->is('incident-stats*') ? ' class="active" aria-current="page"' : '') !!}>
+                                        <a href="{{ route('incident-stats.index') }}">
+                                            <i class="fas fa-chart-line fa-fw" aria-hidden="true"></i>
+                                            Thống kê sự cố
+                                        </a>
+                                    </li>
+                                </ul>
                             </li>
 
                             {{-- Ngân sách & Chi phí: separate app on port 8080 of the same host (same target as the top-bar icon from budget-link.blade.php) --}}
@@ -605,6 +619,14 @@
                                 <a href="{{ route('equipment-lookup.index') }}">
                                     <i class="fas fa-boxes fa-fw" aria-hidden="true"></i>
                                     <span>Tra cứu thiết bị</span>
+                                </a>
+                            </li>
+
+                            {{-- Điều chuyển thiết bị --}}
+                            <li{!! (request()->is('transfers*') ? ' class="active" aria-current="page"' : '') !!}>
+                                <a href="{{ route('transfers.index') }}">
+                                    <i class="fas fa-exchange-alt fa-fw" aria-hidden="true"></i>
+                                    <span>Điều chuyển thiết bị</span>
                                 </a>
                             </li>
 

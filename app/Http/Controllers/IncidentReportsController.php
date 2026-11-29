@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\License;
 use App\Models\Maintenance;
 use App\Services\MaintenanceForms\IncidentDocumentService;
+use App\Services\MaintenanceForms\IncidentKpiService;
 use App\Services\MaintenanceForms\IncidentReportRepository;
 use App\Services\MaintenanceForms\IncidentStatsService;
 use App\Services\MaintenanceForms\IncidentSummaryExporter;
@@ -105,6 +106,73 @@ class IncidentReportsController extends Controller
             'yearOptions' => range($currentYear, $currentYear - 5),
             'cutoff' => $now,
         ]);
+    }
+
+    // ------------------------------------------------------------------
+    // Sự cố & cam kết (KPI năm)
+    // ------------------------------------------------------------------
+
+    /** @return array{0: int, 1: array<string, mixed>, 2: array<string, mixed>, 3: list<array<string, mixed>>} */
+    private function kpiData(Request $request, IncidentKpiService $kpi): array
+    {
+        $now = Carbon::now();
+        $year = (int) $request->query('year', $now->format('Y'));
+        $year = max(2015, min((int) $now->format('Y') + 1, $year));
+        $rows = $this->repository->rowsInRange([
+            'from' => Carbon::create($year, 1, 1, 0, 0, 0),
+            'to' => Carbon::create($year, 12, 31, 23, 59, 59),
+        ], $now, false, 50000);
+        $target = $kpi->target($year);
+
+        return [$year, IncidentKpiService::build($rows, $year, $target, $now), $target, $rows];
+    }
+
+    public function kpi(Request $request, IncidentKpiService $kpi): View
+    {
+        [$year, $k, $target] = $this->kpiData($request, $kpi);
+        $now = Carbon::now();
+        $years = array_values(array_unique(array_merge(range((int) $now->format('Y') + 1, (int) $now->format('Y') - 4), $kpi->years())));
+        rsort($years);
+
+        return view('incident-reports.kpi', [
+            'ready' => IncidentKpiService::ready(),
+            'year' => $year,
+            'k' => $k,
+            'target' => $target,
+            'years' => $years,
+            'docs' => $this->documents->findMany(array_map(fn ($r) => (int) $r['id'], array_merge($k['over24_rows'], $k['cancel_rows']))),
+            'canSetTarget' => (bool) $request->user()?->isSuperUser(),
+        ]);
+    }
+
+    public function kpiSave(Request $request, IncidentKpiService $kpi): RedirectResponse
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+        $validated = $request->validate([
+            'year' => 'required|integer|min:2015|max:2100',
+            'total_shows' => 'nullable|string|max:20',
+            'max_cancelled' => 'nullable|string|max:12',
+            'note' => 'nullable|string|max:2000',
+            'prepared_by' => 'nullable|string|max:191',
+            'approved_by' => 'nullable|string|max:191',
+        ]);
+        try {
+            $kpi->saveTarget((int) $validated['year'], $validated, $request->user()?->id);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('incident-kpi.index', ['year' => $validated['year']])->with('success', 'Đã lưu cam kết năm '.$validated['year'].'.');
+    }
+
+    public function kpiExport(Request $request, IncidentKpiService $kpi): BinaryFileResponse
+    {
+        [$year, $k, $target] = $this->kpiData($request, $kpi);
+        $docs = $this->documents->findMany(array_map(fn ($r) => (int) $r['id'], array_merge($k['over24_rows'], $k['cancel_rows'])));
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'kpi_'.Str::random(16).'.xlsx';
+        IncidentKpiService::export($k, $docs, $target, $path);
+
+        return response()->download($path, 'Bao_cao_su_co_cam_ket_'.$year.'.xlsx')->deleteFileAfterSend(true);
     }
 
     /** Certificate report; never breaks the page if the field is missing / odd. */

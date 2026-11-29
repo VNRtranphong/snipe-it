@@ -299,6 +299,20 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
 });
 
 // Thống kê sự cố: so sánh theo năm (open to every logged-in user).
+// Sự cố & cam kết: KPI năm (main page of the incident menu). View: every logged-in user; commitment: superuser.
+Route::get('incident-kpi', [IncidentReportsController::class, 'kpi'])
+    ->name('incident-kpi.index')
+    ->middleware(['auth'])
+    ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+        ->push('Sự cố & cam kết', route('incident-kpi.index'))
+    );
+Route::post('incident-kpi', [IncidentReportsController::class, 'kpiSave'])
+    ->name('incident-kpi.save')
+    ->middleware(['auth']);
+Route::get('incident-kpi/export', [IncidentReportsController::class, 'kpiExport'])
+    ->name('incident-kpi.export')
+    ->middleware(['auth']);
+
 Route::get('incident-stats', [IncidentReportsController::class, 'stats'])
     ->name('incident-stats.index')
     ->middleware(['auth'])
@@ -313,6 +327,29 @@ Route::get('equipment-lookup', [IncidentReportsController::class, 'inventoryPage
     ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
         ->push('Tra cứu thiết bị', route('equipment-lookup.index'))
     );
+
+// Điều chuyển thiết bị + Biên bản điều chuyển, bàn giao nội bộ. View: every logged-in user; actions: asset edit rights.
+Route::group(['prefix' => 'transfers', 'middleware' => ['auth']], function () {
+    Route::get('/', [\App\Http\Controllers\TransferReportsController::class, 'index'])
+        ->name('transfers.index')
+        ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+            ->push('Điều chuyển thiết bị', route('transfers.index'))
+        );
+    Route::post('create', [\App\Http\Controllers\TransferReportsController::class, 'create'])->name('transfers.create');
+    Route::post('create-empty', [\App\Http\Controllers\TransferReportsController::class, 'createEmpty'])->name('transfers.create-empty');
+    Route::get('{document}', [\App\Http\Controllers\TransferReportsController::class, 'edit'])
+        ->whereNumber('document')
+        ->name('transfers.edit')
+        ->breadcrumbs(fn (Trail $trail, $document) => $trail->parent('home', route('home'))
+            ->push('Điều chuyển thiết bị', route('transfers.index'))
+            ->push('Biên bản #'.$document, route('transfers.edit', $document))
+        );
+    Route::post('{document}', [\App\Http\Controllers\TransferReportsController::class, 'update'])->whereNumber('document')->name('transfers.update');
+    Route::post('{document}/assets', [\App\Http\Controllers\TransferReportsController::class, 'addAssets'])->whereNumber('document')->name('transfers.assets');
+    Route::post('{document}/returned', [\App\Http\Controllers\TransferReportsController::class, 'returned'])->whereNumber('document')->name('transfers.returned');
+    Route::post('{document}/delete', [\App\Http\Controllers\TransferReportsController::class, 'destroy'])->whereNumber('document')->name('transfers.delete');
+    Route::get('{document}/export', [\App\Http\Controllers\TransferReportsController::class, 'export'])->whereNumber('document')->name('transfers.export');
+});
 
 // Lịch bảo trì theo rạp × hệ (máy chiếu / âm thanh). View: every logged-in user; actions: asset edit rights.
 Route::group(['prefix' => 'maintenance-plan', 'middleware' => ['auth']], function () {
