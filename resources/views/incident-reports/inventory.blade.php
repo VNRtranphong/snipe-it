@@ -225,7 +225,13 @@
                                 <tbody>
                                     @foreach ($overview['sites'] as $os)
                                         <tr>
-                                            <td><strong>{{ $os['site'] }}</strong></td>
+                                            <td>
+                                                @if (isset($siteLocations[$os['site']]))
+                                                    <a href="{{ route('locations.show', $siteLocations[$os['site']]) }}#asset-location" title="Xem tài sản đang ở {{ $os['site'] }}"><strong>{{ $os['site'] }}</strong></a>
+                                                @else
+                                                    <strong>{{ $os['site'] }}</strong>
+                                                @endif
+                                            </td>
                                             <td class="text-center">
                                                 <strong>{{ $os['rooms'] ?: '—' }}</strong>
                                                 @if ($os['rooms'])
@@ -319,7 +325,11 @@
                         <p class="text-muted" style="font-size:12px; margin-top:0">Thiết bị ở các location không phải rạp (VP HO, MEP, Projection), liệt kê riêng từng nơi, không gộp vào số của rạp.</p>
                         @foreach ($offsiteList as $g)
                             <h4 style="margin:14px 0 6px">
-                                {{ $g['site'] }}
+                                @if (isset($siteLocations[$g['site']]))
+                                    <a href="{{ route('locations.show', $siteLocations[$g['site']]) }}#asset-location">{{ $g['site'] }}</a>
+                                @else
+                                    {{ $g['site'] }}
+                                @endif
                                 <small>
                                     @foreach ($ovKinds as $k)
                                         @if ($g['counts'][$k])<span class="label label-default" style="margin-left:4px">{{ $k }}: {{ $g['counts'][$k] }}</span>@endif

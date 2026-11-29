@@ -51,6 +51,11 @@
         </style>
     @endif
 
+    {{-- Custom report pages: bolder box titles --}}
+    @if (request()->is('incident-kpi*', 'incident-reports*', 'incident-stats*', 'equipment-lookup*', 'warranty-report*', 'maintenance-plan*', 'transfers*'))
+        @include('partials.report-headings')
+    @endif
+
 
     <script nonce="{{ csrf_token() }}">
         window.snipeit = {

@@ -214,8 +214,20 @@ class IncidentReportsController extends Controller
     /** Tra cứu thiết bị: separate page (data comes from inventory()). */
     public function inventoryPage(Request $request, InventoryRepository $inventory): View
     {
+        $overview = $inventory->cachedOverview($request->boolean('refresh'));
+
+        // Cinema name => its Snipe-IT location (to open the location's asset list).
+        $names = array_merge(array_column($overview['sites'] ?? [], 'site'), array_column($overview['offsite'] ?? [], 'site'));
+        $siteLocations = [];
+        if ($names) {
+            foreach (\App\Models\Location::whereIn('name', array_values(array_unique($names)))->orderBy('parent_id')->orderBy('id')->get(['id', 'name']) as $loc) {
+                $siteLocations[$loc->name] ??= (int) $loc->id;
+            }
+        }
+
         return view('incident-reports.inventory', [
-            'overview' => $inventory->cachedOverview($request->boolean('refresh')),
+            'overview' => $overview,
+            'siteLocations' => $siteLocations,
             'inventoryCategories' => Category::where('category_type', 'asset')->orderBy('name')->get(['id', 'name']),
             'inventoryModels' => AssetModel::orderBy('name')->get(['id', 'name', 'model_number', 'category_id']),
         ]);
