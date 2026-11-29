@@ -65,33 +65,45 @@ class CertificateImportService
         $files = [];
         foreach ($uploads as $up) {
             $name = (string) $up->getClientOriginalName();
-            $ext = Str::lower(pathinfo($name, PATHINFO_EXTENSION));
-            if ($ext === 'zip') {
-                $zip = new ZipArchive;
-                if ($zip->open($up->getRealPath()) !== true) {
+            // One broken upload (unreadable zip, missing php-zip, odd file) must
+            // never break the whole batch: it becomes an empty entry = a problem row.
+            try {
+                $ext = Str::lower(pathinfo($name, PATHINFO_EXTENSION));
+                if ($ext === 'zip') {
+                    if (! class_exists(\ZipArchive::class)) {
+                        $files[$name] = '';
+
+                        continue;
+                    }
+                    $zip = new ZipArchive;
+                    if ($zip->open((string) $up->getRealPath()) !== true) {
+                        $files[$name] = '';
+
+                        continue;
+                    }
+                    for ($i = 0; $i < $zip->numFiles && count($files) < self::MAX_FILES; $i++) {
+                        $entry = (string) $zip->getNameIndex($i);
+                        $stat = $zip->statIndex($i);
+                        if (str_ends_with($entry, '/') || ! in_array(Str::lower(pathinfo($entry, PATHINFO_EXTENSION)), self::EXTENSIONS, true)
+                            || ($stat['size'] ?? 0) > self::MAX_BYTES) {
+                            continue;
+                        }
+                        $files[$name.' › '.basename($entry)] = (string) $zip->getFromIndex($i);
+                    }
+                    $zip->close();
+
+                    continue;
+                }
+                if ($up->getSize() > self::MAX_BYTES) {
                     $files[$name] = '';
 
                     continue;
                 }
-                for ($i = 0; $i < $zip->numFiles && count($files) < self::MAX_FILES; $i++) {
-                    $entry = (string) $zip->getNameIndex($i);
-                    $stat = $zip->statIndex($i);
-                    if (str_ends_with($entry, '/') || ! in_array(Str::lower(pathinfo($entry, PATHINFO_EXTENSION)), self::EXTENSIONS, true)
-                        || ($stat['size'] ?? 0) > self::MAX_BYTES) {
-                        continue;
-                    }
-                    $files[$name.' › '.basename($entry)] = (string) $zip->getFromIndex($i);
-                }
-                $zip->close();
-
-                continue;
-            }
-            if ($up->getSize() > self::MAX_BYTES) {
+                $files[$name] = (string) file_get_contents((string) $up->getRealPath());
+            } catch (\Throwable $e) {
                 $files[$name] = '';
-
-                continue;
+                Log::warning('Certificate import: không đọc được file '.$name.': '.$e->getMessage());
             }
-            $files[$name] = (string) file_get_contents($up->getRealPath());
             if (count($files) >= self::MAX_FILES) {
                 break;
             }
@@ -209,7 +221,7 @@ class CertificateImportService
         $certs = [];
         foreach ($files as $name => $bytes) {
             if ($bytes === '') {
-                $problems[] = ['file' => $name, 'reason' => 'Không đọc được file (rỗng, quá lớn hoặc zip lỗi).'];
+                $problems[] = ['file' => $name, 'reason' => 'Không đọc được file: rỗng, quá lớn (> '.number_format(self::MAX_BYTES / 1000).' KB), hoặc file .zip không mở được (máy chủ có thể thiếu extension php-zip).'];
 
                 continue;
             }
@@ -237,9 +249,20 @@ class CertificateImportService
             if ($field) {
                 $cols[] = $field['column'];
             }
+            // AssetModel -> CustomFieldset is the "custom_fieldset" relation; its
+            // "fields" tell us whether the asset's model carries the cert field.
+            // If that eager load ever fails, fall back to a plain query so the
+            // whole import never dies — "has field" is then assumed true.
             foreach (array_chunk(array_keys($candidates), 500) as $chunk) {
-                $assets = Asset::query()->with(['model:id,name,fieldset_id', 'model.fieldset.fields:id', 'status:id,name'])
-                    ->whereIn(DB::raw('UPPER(TRIM(serial))'), $chunk)->get($cols);
+                try {
+                    $assets = Asset::query()
+                        ->with(['model:id,name,fieldset_id', 'model.custom_fieldset.fields:id', 'status:id,name'])
+                        ->whereIn(DB::raw('UPPER(TRIM(serial))'), $chunk)->get($cols);
+                } catch (\Throwable $e) {
+                    Log::warning('Certificate import: không nạp được fieldset ('.$e->getMessage().'), bỏ qua kiểm tra trường.');
+                    $assets = Asset::query()->with(['status:id,name'])
+                        ->whereIn(DB::raw('UPPER(TRIM(serial))'), $chunk)->get($cols);
+                }
                 foreach ($assets as $a) {
                     $assetsBySerial[strtoupper(trim((string) $a->serial))][] = $a;
                 }
@@ -284,7 +307,13 @@ class CertificateImportService
                 continue;
             }
             $current = $field ? trim((string) $asset->{$field['column']}) : '';
-            $hasField = $field && $asset->model?->fieldset && $asset->model->fieldset->fields->contains('id', $field['id']);
+            // Default to "present" unless the fieldset was loaded and clearly lacks it.
+            $hasField = (bool) $field;
+            $model = $asset->model;
+            if ($field && $model && $model->relationLoaded('custom_fieldset')) {
+                $fieldset = $model->custom_fieldset;
+                $hasField = $fieldset ? $fieldset->fields->contains('id', $field['id']) : false;
+            }
             $entries[$key] = [
                 'asset_id' => $key,
                 'asset_tag' => (string) $asset->asset_tag,
