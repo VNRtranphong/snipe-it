@@ -137,6 +137,11 @@ class TransferReportsController extends Controller
             return redirect()->back()->withInput()->with('error', $e->getMessage());
         }
 
+        // "Lưu & xuất Excel": save first, then download what was just saved.
+        if ($request->boolean('export')) {
+            return redirect()->route('transfers.export', $document);
+        }
+
         return redirect()->route('transfers.edit', $document)->with('success', 'Đã lưu biên bản.');
     }
 

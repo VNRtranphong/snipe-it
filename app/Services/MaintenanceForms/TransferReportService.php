@@ -797,8 +797,10 @@ class TransferReportService
         $s = self::SHEET_DOC;
         $date = $doc['date'];
 
+        // Left-aligned like the "Mã số:" label so the text runs to the right instead of being cut.
+        $x->copyStyle($s, 'G2', 'H2');
+        $x->copyStyle($s, 'G2', 'H3');
         $x->setCell($s, 'H2', self::FORM_CODE);
-        $x->copyStyle($s, 'H2', 'H3');
         $x->setCell($s, 'H3', $doc['number']);
         $x->setCell($s, 'B6', 'Ngày '.$date->format('d').' Tháng '.$date->format('m').' Năm '.$date->format('Y'));
         $x->setCell($s, 'C8', $doc['giver_name']);

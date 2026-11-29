@@ -52,9 +52,16 @@
                     </h2>
                     <div class="box-tools pull-right">
                         <a href="{{ route('transfers.index') }}#tr-docs" class="btn btn-default btn-sm">&laquo; Danh sách</a>
-                        <a href="{{ route('transfers.export', $doc['id']) }}" class="btn btn-success btn-sm">
-                            <i class="fas fa-file-excel" aria-hidden="true"></i> Xuất Excel in trình ký
-                        </a>
+                        @if ($editable)
+                            {{-- saves the form first, so what is typed is in the file --}}
+                            <button type="submit" name="export" value="1" class="btn btn-success btn-sm">
+                                <i class="fas fa-file-excel" aria-hidden="true"></i> Lưu &amp; xuất Excel in trình ký
+                            </button>
+                        @else
+                            <a href="{{ route('transfers.export', $doc['id']) }}" class="btn btn-success btn-sm">
+                                <i class="fas fa-file-excel" aria-hidden="true"></i> Xuất Excel in trình ký
+                            </a>
+                        @endif
                     </div>
                 </div>
                 <div class="box-body">
@@ -194,7 +201,8 @@
                     </div>
 
                     @if ($editable)
-                        <button type="submit" class="btn btn-success"><i class="fas fa-save" aria-hidden="true"></i> Lưu biên bản</button>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Lưu biên bản</button>
+                        <button type="submit" name="export" value="1" class="btn btn-success" style="margin-left:6px"><i class="fas fa-file-excel" aria-hidden="true"></i> Lưu &amp; xuất Excel</button>
                     @elseif ($locked)
                         <p class="text-muted">Biên bản đã nhận lại bản ký nên không sửa được. Bỏ đánh dấu "đã nhận lại" nếu cần sửa.</p>
                     @endif
