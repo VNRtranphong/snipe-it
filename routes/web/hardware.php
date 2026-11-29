@@ -280,6 +280,18 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
         ->name('incident-reports.summary');
     Route::get('certificates/export', [IncidentReportsController::class, 'certificatesExport'])
         ->name('incident-reports.certificates.export');
+    Route::get('certificates/import', [IncidentReportsController::class, 'certificatesImport'])
+        ->name('incident-reports.certificates.import')
+        ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Nạp file certificate', route('incident-reports.certificates.import'))
+        );
+    Route::post('certificates/import', [IncidentReportsController::class, 'certificatesPreview'])
+        ->name('incident-reports.certificates.preview');
+    Route::post('certificates/apply', [IncidentReportsController::class, 'certificatesApply'])
+        ->name('incident-reports.certificates.apply');
+    Route::post('certificates/verify', [IncidentReportsController::class, 'certificatesVerify'])
+        ->name('incident-reports.certificates.verify');
     Route::get('licenses/export', [IncidentReportsController::class, 'licensesExport'])
         ->name('incident-reports.licenses.export');
     Route::get('inventory', [IncidentReportsController::class, 'inventory'])

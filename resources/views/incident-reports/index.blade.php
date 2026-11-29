@@ -515,6 +515,9 @@
                         Certificate hết hạn trong {{ \App\Services\MaintenanceForms\CertificateReportService::MONTHS_AHEAD }} tháng tới ({{ $certs['total'] }})
                     </h2>
                     <div class="box-tools pull-right">
+                        @if ($canUnlock)
+                            <a href="{{ route('incident-reports.certificates.import') }}" class="btn btn-primary btn-xs"><i class="fas fa-upload" aria-hidden="true"></i> Nạp file certificate</a>
+                        @endif
                         <a href="{{ route('incident-reports.certificates.export') }}" class="btn btn-success btn-xs"><i class="fas fa-file-excel" aria-hidden="true"></i> Xuất Excel</a>
                     </div>
                 </div>

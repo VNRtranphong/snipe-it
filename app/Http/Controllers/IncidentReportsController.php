@@ -7,6 +7,7 @@ use App\Models\AssetModel;
 use App\Models\Category;
 use App\Models\License;
 use App\Models\Maintenance;
+use App\Services\MaintenanceForms\CertificateImportService;
 use App\Services\MaintenanceForms\IncidentDocumentService;
 use App\Services\MaintenanceForms\IncidentKpiService;
 use App\Services\MaintenanceForms\IncidentReportRepository;
@@ -173,6 +174,132 @@ class IncidentReportsController extends Controller
         IncidentKpiService::export($k, $docs, $target, $path);
 
         return response()->download($path, 'Bao_cao_su_co_cam_ket_'.$year.'.xlsx')->deleteFileAfterSend(true);
+    }
+
+    // ------------------------------------------------------------------
+    // Nạp file certificate (superuser)
+    // ------------------------------------------------------------------
+
+    public function certificatesImport(Request $request): View
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+
+        return view('incident-reports.cert-import', ['field' => CertificateImportService::field(), 'preview' => null, 'verify' => null]);
+    }
+
+    public function certificatesPreview(Request $request, CertificateImportService $import): View|RedirectResponse
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+        $request->validate([
+            'files' => 'required|array|min:1|max:'.CertificateImportService::MAX_FILES,
+            'files.*' => 'file|max:20480',
+        ], ['files.required' => 'Chọn ít nhất 1 file certificate.']);
+
+        $files = CertificateImportService::readUploads($request->file('files', []));
+        $preview = $import->preview($files);
+
+        // Originals kept in a temp folder until "Cập nhật" (for attaching them to the servers).
+        self::cleanCertTemp();
+        $token = Str::random(24);
+        $dir = storage_path('app/cert-import/'.$token);
+        @mkdir($dir, 0775, true);
+        $hashes = [];
+        foreach ($files as $bytes) {
+            if ($bytes !== '') {
+                $hashes[hash('sha256', $bytes)] = $bytes;
+            }
+        }
+        foreach ($preview['entries'] as $e) {
+            foreach ($e['files'] as $f) {
+                if (isset($hashes[$f['hash']])) {
+                    file_put_contents($dir.DIRECTORY_SEPARATOR.$f['hash'], $hashes[$f['hash']]);
+                }
+            }
+        }
+
+        // What may be written, kept server side (the form only sends which rows are ticked).
+        $allowed = [];
+        foreach ($preview['entries'] as $e) {
+            if ($e['state'] !== 'no_field') {
+                $allowed[$e['asset_id']] = ['date' => $e['new'], 'files' => $e['files']];
+            }
+        }
+        $request->session()->put('cert_import', ['token' => $token, 'assets' => $allowed]);
+
+        return view('incident-reports.cert-import', ['field' => $preview['field'], 'preview' => $preview, 'verify' => null]);
+    }
+
+    public function certificatesApply(Request $request, CertificateImportService $import): RedirectResponse
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+        $data = (array) $request->session()->pull('cert_import', []);
+        $allowed = (array) ($data['assets'] ?? []);
+        $ids = array_map('intval', (array) $request->input('assets', []));
+        $chosen = array_intersect_key($allowed, array_flip($ids));
+        $dir = storage_path('app/cert-import/'.preg_replace('/[^A-Za-z0-9]/', '', (string) ($data['token'] ?? 'x')));
+        if (! $chosen) {
+            return redirect()->route('incident-reports.certificates.import')->with('error', 'Không có dòng nào được chọn (hoặc phiên xem trước đã hết hạn, hãy nạp lại file).');
+        }
+        try {
+            $result = $import->apply(array_map(fn ($c) => $c['date'], $chosen));
+            $attached = 0;
+            if ($request->boolean('attach')) {
+                foreach ($chosen as $id => $c) {
+                    if ($asset = \App\Models\Asset::find($id)) {
+                        $attached += $import->attach($asset, $c['files'],
+                            fn (string $hash) => is_file($dir.DIRECTORY_SEPARATOR.$hash) ? (string) file_get_contents($dir.DIRECTORY_SEPARATOR.$hash) : null,
+                            self::getMapStoragePath()['assets']);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            return redirect()->route('incident-reports.certificates.import')->with('error', $e->getMessage());
+        } finally {
+            self::removeDir($dir);
+        }
+        $msg = 'Đã cập nhật hạn certificate cho '.$result['updated'].' server'.($request->boolean('attach') ? ', đính kèm '.$attached.' file cert (file đã có sẵn thì bỏ qua)' : '').'.';
+        if ($result['failed']) {
+            return redirect()->route('incident-reports.index')->with('warning', $msg.' Lỗi: '.implode('; ', $result['failed']));
+        }
+
+        return redirect()->to(route('incident-reports.index').'#ir-certs')->with('success', $msg);
+    }
+
+    /** "Kiểm tra cert": is this file the one stored on the server? */
+    public function certificatesVerify(Request $request, CertificateImportService $import): View
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+        $request->validate([
+            'verify_files' => 'required|array|min:1|max:50',
+            'verify_files.*' => 'file|max:20480',
+        ], ['verify_files.required' => 'Chọn file certificate cần kiểm tra.']);
+
+        return view('incident-reports.cert-import', [
+            'field' => CertificateImportService::field(),
+            'preview' => null,
+            'verify' => $import->verify(CertificateImportService::readUploads($request->file('verify_files', []))),
+        ]);
+    }
+
+    /** Temp folders of previews older than a day. */
+    private static function cleanCertTemp(): void
+    {
+        foreach (glob(storage_path('app/cert-import/*'), GLOB_ONLYDIR) ?: [] as $d) {
+            if (@filemtime($d) < time() - 86400) {
+                self::removeDir($d);
+            }
+        }
+    }
+
+    private static function removeDir(string $dir): void
+    {
+        if (! is_dir($dir)) {
+            return;
+        }
+        foreach (glob($dir.DIRECTORY_SEPARATOR.'*') ?: [] as $f) {
+            @unlink($f);
+        }
+        @rmdir($dir);
     }
 
     /** Certificate report; never breaks the page if the field is missing / odd. */
