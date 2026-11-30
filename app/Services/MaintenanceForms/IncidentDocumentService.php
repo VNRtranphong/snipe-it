@@ -30,9 +30,14 @@ class IncidentDocumentService
 {
     public const TABLE = 'incident_report_documents';
 
+    /** Per-incident cinema/hall for every incident (auto from history, or manual). */
+    public const SITES = 'incident_report_sites';
+
     private ?bool $ready = null;
 
     private ?bool $placesReady = null;
+
+    private ?bool $sitesReady = null;
 
     public function __construct(private MaintenanceFormExporter $exporter) {}
 
@@ -70,6 +75,20 @@ class IncidentDocumentService
         return $this->placesReady;
     }
 
+    /** True once the incident_report_sites table exists (this migration). */
+    public function sitesReady(): bool
+    {
+        if ($this->sitesReady === null) {
+            try {
+                $this->sitesReady = Schema::hasTable(self::SITES);
+            } catch (\Throwable $e) {
+                $this->sitesReady = false;
+            }
+        }
+
+        return $this->sitesReady;
+    }
+
     /**
      * Remembered cinema / hall per maintenance id (only those that have one).
      * Locked biên bản made before this feature are filled in on the fly by
@@ -84,7 +103,10 @@ class IncidentDocumentService
             return [];
         }
 
-        $out = [];
+        $official = [];
+        $manual = [];
+        $auto = [];
+        $sitesReady = $this->sitesReady();
         foreach (array_chunk($ids, 500) as $chunk) {
             $docs = DB::table(self::TABLE)
                 ->whereIn('maintenance_id', $chunk)
@@ -95,12 +117,102 @@ class IncidentDocumentService
                     $doc = $this->backfillFromLockedFile($doc);
                 }
                 if (($doc->site ?? '') !== '') {
-                    $out[(int) $doc->maintenance_id] = ['site' => (string) $doc->site, 'hall' => (string) ($doc->hall ?? '')];
+                    $official[(int) $doc->maintenance_id] = ['site' => (string) $doc->site, 'hall' => (string) ($doc->hall ?? ''), 'source' => 'locked'];
+                }
+            }
+            if ($sitesReady) {
+                $rows = DB::table(self::SITES)->whereIn('maintenance_id', $chunk)
+                    ->get(['maintenance_id', 'site', 'hall', 'source']);
+                foreach ($rows as $row) {
+                    if (($row->site ?? '') === '') {
+                        continue;
+                    }
+                    $place = ['site' => (string) $row->site, 'hall' => (string) ($row->hall ?? ''), 'source' => (string) $row->source];
+                    if (($row->source ?? '') === 'manual') {
+                        $manual[(int) $row->maintenance_id] = $place;
+                    } else {
+                        $auto[(int) $row->maintenance_id] = $place;
+                    }
                 }
             }
         }
 
+        // Precedence: a person's manual fix wins, then the official BBSC, then
+        // the value computed from the asset's movement history.
+        $out = [];
+        foreach (array_keys($manual + $official + $auto) as $mid) {
+            $out[$mid] = $manual[$mid] ?? $official[$mid] ?? $auto[$mid];
+        }
+
         return $out;
+    }
+
+    /**
+     * Store the history-computed cinema/hall for incidents that have none yet
+     * (never overwrites a manual fix; skips office / non-cinema locations).
+     *
+     * @param  array<int, array{site: string, hall: string}>  $map  maintenance_id => place
+     */
+    public function storeAutoPlaces(array $map): int
+    {
+        if (! $this->sitesReady() || ! $map) {
+            return 0;
+        }
+        $existing = [];
+        foreach (array_chunk(array_keys($map), 500) as $chunk) {
+            foreach (DB::table(self::SITES)->whereIn('maintenance_id', $chunk)->get(['maintenance_id', 'source']) as $r) {
+                $existing[(int) $r->maintenance_id] = (string) $r->source;
+            }
+        }
+        $n = 0;
+        foreach ($map as $mid => $p) {
+            $mid = (int) $mid;
+            $site = trim((string) ($p['site'] ?? ''));
+            if ($site === '' || InventoryRepository::isExcludedSite($site)) {
+                continue;
+            }
+            if (($existing[$mid] ?? '') === 'manual') {
+                continue;
+            }
+            $data = ['site' => mb_substr($site, 0, 191), 'hall' => mb_substr(trim((string) ($p['hall'] ?? '')), 0, 50), 'source' => 'auto', 'updated_at' => now()];
+            if (array_key_exists($mid, $existing)) {
+                DB::table(self::SITES)->where('maintenance_id', $mid)->update($data);
+            } else {
+                DB::table(self::SITES)->insert($data + ['maintenance_id' => $mid, 'created_at' => now()]);
+            }
+            $n++;
+        }
+
+        return $n;
+    }
+
+    /**
+     * A person sets / corrects the cinema of one incident. An empty site clears
+     * the manual value and lets the auto/history value take over again.
+     */
+    public function setManualPlace(int $maintenanceId, string $site, string $hall, ?int $userId): bool
+    {
+        if (! $this->sitesReady()) {
+            return false;
+        }
+        $site = trim($site);
+        $hall = trim($hall);
+        $has = DB::table(self::SITES)->where('maintenance_id', $maintenanceId)->exists();
+        if ($site === '') {
+            if ($has) {
+                DB::table(self::SITES)->where('maintenance_id', $maintenanceId)->delete();
+            }
+
+            return true;
+        }
+        $data = ['site' => mb_substr($site, 0, 191), 'hall' => mb_substr($hall, 0, 50), 'source' => 'manual', 'set_by' => $userId, 'set_at' => now(), 'updated_at' => now()];
+        if ($has) {
+            DB::table(self::SITES)->where('maintenance_id', $maintenanceId)->update($data);
+        } else {
+            DB::table(self::SITES)->insert($data + ['maintenance_id' => $maintenanceId, 'created_at' => now()]);
+        }
+
+        return true;
     }
 
     /**
@@ -132,6 +244,33 @@ class IncidentDocumentService
     }
 
     /** Read "Site: …" (A11) and "Hall: …" (G11) back from a locked BBSC file. */
+    /**
+     * Distinct cinema names already in use, for the "sửa rạp" dropdown.
+     *
+     * @return list<string>
+     */
+    public function knownSites(): array
+    {
+        $sites = [];
+        try {
+            foreach (DB::table(self::TABLE)->whereNotNull('site')->distinct()->pluck('site') as $s) {
+                $sites[trim((string) $s)] = true;
+            }
+            if ($this->sitesReady()) {
+                foreach (DB::table(self::SITES)->whereNotNull('site')->distinct()->pluck('site') as $s) {
+                    $sites[trim((string) $s)] = true;
+                }
+            }
+        } catch (\Throwable $e) {
+            // best effort
+        }
+        unset($sites['']);
+        $sites = array_keys($sites);
+        natcasesort($sites);
+
+        return array_values($sites);
+    }
+
     private function backfillFromLockedFile(object $doc): object
     {
         $file = $doc->bbsc_path ? $this->absolute($doc->bbsc_path) : null;

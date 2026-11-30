@@ -300,6 +300,15 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
         ->name('incident-reports.inventory.export');
     Route::post('bulk', [IncidentReportsController::class, 'bulk'])
         ->name('incident-reports.bulk');
+    Route::post('sites/recompute', [IncidentReportsController::class, 'sitesRecompute'])
+        ->name('incident-reports.sites.recompute');
+    Route::get('{maintenance}/site', [IncidentReportsController::class, 'siteEdit'])
+        ->name('incident-reports.sites.edit')
+        ->breadcrumbs(fn (Trail $trail, $maintenance) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Sửa rạp sự cố', route('incident-reports.sites.edit', $maintenance)));
+    Route::post('{maintenance}/site', [IncidentReportsController::class, 'siteUpdate'])
+        ->name('incident-reports.sites.update');
     Route::get('{maintenance}/incident-report', [IncidentReportsController::class, 'incident'])
         ->name('incident-reports.incident');
     Route::get('{maintenance}/service-report', [IncidentReportsController::class, 'service'])

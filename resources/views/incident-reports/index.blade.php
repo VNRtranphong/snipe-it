@@ -372,6 +372,18 @@
         {{-- ====== Danh sách ====== --}}
         <div class="box box-default" id="ir-list">
             <div class="box-body">
+                @if (! empty($canEditSite))
+                    <form method="POST" action="{{ route('incident-reports.sites.recompute') }}" style="margin-bottom:8px">
+                        @csrf
+                        @foreach (($q ?? []) as $qk => $qv)
+                            @if (is_scalar($qv) && $qv !== '')<input type="hidden" name="{{ $qk }}" value="{{ $qv }}">@endif
+                        @endforeach
+                        <button type="submit" class="btn btn-xs btn-default" title="Tính lại rạp cho các sự cố trong khoảng đang xem theo lịch sử điều chuyển; sự cố đã sửa tay được giữ nguyên">
+                            <i class="fas fa-sync-alt" aria-hidden="true"></i> Tính lại rạp theo lịch sử
+                        </button>
+                        <span class="text-muted" style="font-size:12px; margin-left:6px">Rạp của sự cố được cố định theo nơi xảy ra, không chạy theo khi điều chuyển thiết bị.</span>
+                    </form>
+                @endif
                 <form method="POST" action="{{ route('incident-reports.bulk') }}" id="ir-bulk-form">
                     @csrf
                     <div class="ir-bulkbar">
@@ -421,8 +433,21 @@
                                     <td><input type="checkbox" name="ids[]" value="{{ $r['id'] }}" class="ir-check" aria-label="Chọn sự cố {{ $r['id'] }}"></td>
                                     <td style="white-space:nowrap">{{ $fmt($r['start_at']) }}</td>
                                     <td>
+                                        @php
+                                            $ps = $r['place_source'] ?? 'live';
+                                            $psMeta = [
+                                                'locked' => ['BBSC', 'label-success', 'Chốt theo biên bản BBSC đã đánh số'],
+                                                'manual' => ['sửa tay', 'label-primary', 'Rạp do người dùng chỉnh tay'],
+                                                'auto' => ['auto', 'label-default', 'Tự tính theo vị trí thiết bị tại ngày xảy ra sự cố'],
+                                                'live' => ['hiện tại', 'label-warning', 'Đang lấy theo vị trí hiện tại của thiết bị (chưa cố định) – sẽ chạy theo nếu điều chuyển'],
+                                            ][$ps] ?? null;
+                                        @endphp
                                         {{ $r['site'] ?: '—' }}
+                                        @if (! empty($canEditSite))
+                                            <a href="{{ route('incident-reports.sites.edit', $r['id']) }}?back={{ urlencode(request()->getRequestUri()) }}" class="text-muted" title="Sửa rạp của sự cố này" style="margin-left:4px"><i class="fas fa-pen fa-xs" aria-hidden="true"></i></a>
+                                        @endif
                                         @if ($r['hall_label'])<br><small class="text-muted">{{ $r['hall_label'] }}@if (! empty($r['hall_guessed']))<span title="Đoán từ tên thiết bị (thiết bị chưa được giao vào Location Hall)">*</span>@endif</small>@endif
+                                        @if ($psMeta)<br><span class="label {{ $psMeta[1] }}" style="font-weight:400; font-size:10px" title="{{ $psMeta[2] }}">{{ $psMeta[0] }}</span>@endif
                                     </td>
                                     <td>
                                         {{ $r['asset_name'] }}

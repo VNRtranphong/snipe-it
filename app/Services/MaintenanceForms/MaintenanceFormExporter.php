@@ -121,6 +121,7 @@ class MaintenanceFormExporter
             $d['hall'] = (string) ($place['hall'] ?? '');
             $d['hall_guessed'] = false;
             $d['place_locked'] = true;
+            $d['place_source'] = (string) ($place['source'] ?? 'locked');
         }
 
         return $d;

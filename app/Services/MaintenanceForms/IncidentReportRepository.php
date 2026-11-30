@@ -119,7 +119,45 @@ class IncidentReportRepository
 
         // Cinema / hall remembered when the BBSC was numbered or locked wins
         // over where the asset is now (it may have been moved to VP HO).
-        $places = app(IncidentDocumentService::class)->places($maintenances->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $docService = app(IncidentDocumentService::class);
+        $places = $docService->places($maintenances->pluck('id')->map(fn ($id) => (int) $id)->all());
+
+        // For incidents with no stored cinema yet, work out where the asset was
+        // on the incident date (from its movement history), use it now and
+        // remember it so a later transfer never drags the incident along.
+        if ($docService->sitesReady()) {
+            $need = [];
+            foreach ($maintenances as $m) {
+                $mid = (int) $m->id;
+                if (isset($places[$mid]) || ! $m->asset) {
+                    continue;
+                }
+                $date = $m->start_date instanceof Carbon
+                    ? $m->start_date
+                    : ($m->start_date ? Carbon::parse((string) $m->start_date) : null);
+                if ($date) {
+                    $need[] = ['maintenance_id' => $mid, 'asset_id' => (int) $m->asset->id, 'date' => $date];
+                }
+            }
+            if ($need) {
+                $toStore = [];
+                foreach (app(IncidentSiteResolver::class)->resolve($need) as $mid => $p) {
+                    $site = (string) ($p['site'] ?? '');
+                    if ($site === '' || InventoryRepository::isExcludedSite($site)) {
+                        continue;
+                    }
+                    $places[$mid] = ['site' => $site, 'hall' => (string) ($p['hall'] ?? ''), 'source' => 'auto'];
+                    $toStore[$mid] = ['site' => $site, 'hall' => (string) ($p['hall'] ?? '')];
+                }
+                if ($toStore) {
+                    try {
+                        $docService->storeAutoPlaces($toStore);
+                    } catch (\Throwable $e) {
+                        // Reporting must never fail because of a background stamp.
+                    }
+                }
+            }
+        }
 
         $rows = [];
         foreach ($maintenances as $m) {
@@ -128,6 +166,55 @@ class IncidentReportRepository
         }
 
         return $rows;
+    }
+
+    /**
+     * Recompute the history-based cinema for every incident in a date range and
+     * store it (source=auto). Manual fixes are left untouched. Returns how many
+     * rows were written.
+     *
+     * @param  array{from: Carbon, to: Carbon}  $f
+     */
+    public function recomputeSites(array $f): int
+    {
+        $doc = app(IncidentDocumentService::class);
+        if (! $doc->sitesReady()) {
+            return 0;
+        }
+
+        $maintenances = Maintenance::query()
+            ->with('asset:id')
+            ->whereBetween('start_date', [$f['from'], $f['to']])
+            ->orderByDesc('start_date')
+            ->limit(self::MAX_ROWS)
+            ->get();
+
+        $items = [];
+        foreach ($maintenances as $m) {
+            if (! $m->asset) {
+                continue;
+            }
+            $date = $m->start_date instanceof Carbon
+                ? $m->start_date
+                : ($m->start_date ? Carbon::parse((string) $m->start_date) : null);
+            if ($date) {
+                $items[] = ['maintenance_id' => (int) $m->id, 'asset_id' => (int) $m->asset->id, 'date' => $date];
+            }
+        }
+        if (! $items) {
+            return 0;
+        }
+
+        $store = [];
+        foreach (app(IncidentSiteResolver::class)->resolve($items) as $mid => $p) {
+            $site = (string) ($p['site'] ?? '');
+            if ($site === '' || InventoryRepository::isExcludedSite($site)) {
+                continue;
+            }
+            $store[$mid] = ['site' => $site, 'hall' => (string) ($p['hall'] ?? '')];
+        }
+
+        return $doc->storeAutoPlaces($store);
     }
 
     /**
@@ -147,6 +234,7 @@ class IncidentReportRepository
         }
 
         $d['is_maintenance'] = IncidentStatsService::isMaintenance($d);
+        $d['place_source'] = $d['place_source'] ?? (($d['place_locked'] ?? false) ? 'locked' : 'live');
         $d['done'] = $end !== null;
         $d['hours'] = $hours;
         // Planned maintenance is never "quá 24h" – only incidents are.

@@ -73,6 +73,7 @@ class IncidentReportsController extends Controller
             'certs' => $this->certificateReport(),
             'canLock' => ($user?->can('update', Asset::class) ?? false) && $this->documents->ready(),
             'canUnlock' => (bool) $user?->isSuperUser(),
+            'canEditSite' => ($user?->can('update', Asset::class) ?? false) && $this->documents->sitesReady(),
             'trend' => $this->trendFor($filters),
             'stats' => IncidentReportRepository::stats($forStats),
             'options' => IncidentReportRepository::options($inRange, $filters['site']),
@@ -317,6 +318,61 @@ class IncidentReportsController extends Controller
             @unlink($f);
         }
         @rmdir($dir);
+    }
+
+    /**
+     * Rạp của sự cố: a person corrects which cinema an incident belongs to.
+     * Only for users who may edit assets.
+     */
+    public function siteEdit(Request $request, int $maintenance): View
+    {
+        $this->authorize('update', Asset::class);
+        $m = Maintenance::with('asset')->findOrFail($maintenance);
+        $date = $m->start_date instanceof Carbon
+            ? $m->start_date
+            : ($m->start_date ? Carbon::parse((string) $m->start_date) : Carbon::now());
+        $history = $m->asset
+            ? app(\App\Services\MaintenanceForms\IncidentSiteResolver::class)->resolveOne($maintenance, (int) $m->asset->id, $date)
+            : ['site' => '', 'hall' => '', 'location_id' => null];
+        [$liveSite, $liveHall] = \App\Services\MaintenanceForms\MaintenanceFormExporter::siteAndHall($m->asset);
+        $back = (string) $request->query('back', '');
+        if (! preg_match('#^/[^/]#', $back)) {
+            $back = '';
+        }
+
+        return view('incident-reports.site-edit', [
+            'm' => $m,
+            'current' => $this->documents->places([$maintenance])[$maintenance] ?? null,
+            'history' => $history,
+            'live' => ['site' => $liveSite, 'hall' => $liveHall],
+            'siteOptions' => $this->documents->knownSites(),
+            'back' => $back,
+        ]);
+    }
+
+    public function siteUpdate(Request $request, int $maintenance): RedirectResponse
+    {
+        $this->authorize('update', Asset::class);
+        $data = $request->validate([
+            'site' => 'nullable|string|max:191',
+            'hall' => 'nullable|string|max:50',
+            'back' => 'nullable|string|max:2000',
+        ]);
+        $this->documents->setManualPlace($maintenance, (string) ($data['site'] ?? ''), (string) ($data['hall'] ?? ''), $request->user()?->id);
+        $back = (string) ($data['back'] ?? '');
+        $to = preg_match('#^/[^/]#', $back) ? $back : route('incident-reports.index');
+
+        return redirect()->to($to)->with('success', 'Đã cập nhật rạp của sự cố #'.$maintenance.'.');
+    }
+
+    /** Recompute the history-based cinema for the incidents in the current range. */
+    public function sitesRecompute(Request $request): RedirectResponse
+    {
+        $this->authorize('update', Asset::class);
+        $filters = IncidentReportRepository::filters($request->all(), $request->user());
+        $n = $this->repository->recomputeSites($filters);
+
+        return redirect()->back()->with('success', 'Đã tính lại rạp theo lịch sử cho '.$n.' sự cố (các sự cố đã sửa tay được giữ nguyên).');
     }
 
     /** Certificate report; never breaks the page if the field is missing / odd. */
