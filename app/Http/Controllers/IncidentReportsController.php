@@ -321,6 +321,79 @@ class IncidentReportsController extends Controller
     }
 
     /**
+     * Chốt biên bản hàng loạt: list incidents + maintenance and lock many at once.
+     */
+    public function batchLock(Request $request): View
+    {
+        $this->authorize('update', Asset::class);
+        $filters = IncidentReportRepository::filters($request->query(), $request->user());
+        $inRange = $this->repository->rowsInRange($filters, null, false);
+        $rows = IncidentReportRepository::applyFilters($inRange, $filters);
+
+        $kind = in_array($request->query('kind'), ['incident', 'maintenance'], true) ? (string) $request->query('kind') : '';
+        if ($kind === 'incident') {
+            $rows = array_values(array_filter($rows, fn ($r) => empty($r['is_maintenance'])));
+        } elseif ($kind === 'maintenance') {
+            $rows = array_values(array_filter($rows, fn ($r) => ! empty($r['is_maintenance'])));
+        }
+
+        $docs = $this->documents->findMany(array_map(fn ($r) => (int) $r['id'], $rows));
+        $onlyUnlocked = $request->query('show', 'unlocked') !== 'all';
+        if ($onlyUnlocked) {
+            $rows = array_values(array_filter($rows, fn ($r) => empty($docs[(int) $r['id']]->locked_at ?? null)));
+        }
+
+        return view('incident-reports.batch-lock', [
+            'filters' => $filters,
+            'rows' => $rows,
+            'docs' => $docs,
+            'kind' => $kind,
+            'onlyUnlocked' => $onlyUnlocked,
+            'options' => IncidentReportRepository::options($inRange, $filters['site']),
+            'canLock' => $this->documents->ready(),
+            'truncated' => count($inRange) >= IncidentReportRepository::MAX_ROWS,
+        ]);
+    }
+
+    public function batchLockRun(Request $request): RedirectResponse
+    {
+        $this->authorize('update', Asset::class);
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if (! $ids) {
+            return redirect()->back()->with('error', 'Chưa chọn phiếu nào để chốt.');
+        }
+        if (count($ids) > 100) {
+            return redirect()->back()->with('error', 'Mỗi lần chốt tối đa 100 phiếu. Hãy thu hẹp lựa chọn.');
+        }
+
+        $maintenances = Maintenance::with([
+            'asset.model.category', 'asset.location.parent', 'asset.defaultLoc', 'asset.assignedTo',
+            'asset.company', 'maintenanceType', 'supplier', 'responsibleParty', 'adminuser',
+        ])->whereIn('id', $ids)->get();
+
+        $locked = 0;
+        $already = 0;
+        $errors = [];
+        foreach ($maintenances as $m) {
+            try {
+                $wasLocked = (bool) ($this->documents->find((int) $m->id)?->locked_at);
+                $this->documents->lock($m, $request->user()?->id);
+                $wasLocked ? $already++ : $locked++;
+            } catch (\Throwable $e) {
+                Log::warning('Batch lock failed for maintenance '.$m->id.': '.$e->getMessage());
+                $errors[] = '#'.$m->id;
+            }
+        }
+
+        $msg = 'Đã chốt '.$locked.' biên bản'.($already ? ', '.$already.' phiếu đã chốt từ trước' : '').'.';
+        if ($errors) {
+            return redirect()->back()->with('warning', $msg.' Không chốt được: '.implode(', ', array_slice($errors, 0, 25)).'.');
+        }
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    /**
      * Rạp của sự cố: a person corrects which cinema an incident belongs to.
      * Only for users who may edit assets.
      */

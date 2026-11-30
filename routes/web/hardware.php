@@ -302,6 +302,13 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
         ->name('incident-reports.bulk');
     Route::post('sites/recompute', [IncidentReportsController::class, 'sitesRecompute'])
         ->name('incident-reports.sites.recompute');
+    Route::get('batch-lock', [IncidentReportsController::class, 'batchLock'])
+        ->name('incident-reports.batch-lock')
+        ->breadcrumbs(fn (Trail $trail) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Chốt biên bản hàng loạt', route('incident-reports.batch-lock')));
+    Route::post('batch-lock', [IncidentReportsController::class, 'batchLockRun'])
+        ->name('incident-reports.batch-lock.run');
     Route::get('{maintenance}/site', [IncidentReportsController::class, 'siteEdit'])
         ->name('incident-reports.sites.edit')
         ->breadcrumbs(fn (Trail $trail, $maintenance) => $trail
