@@ -123,12 +123,13 @@
          updates location_id to match the checkout target's location
          (user's location, target-location, or parent asset's location).
          See the note under general.location_edit_help. --}}
-    <x-input.location-select
-        :label="'Vị trí hiện tại'"
-        name="location_id"
-        :selected="old('location_id', $item?->location_id)"
-        :helpText="'Nơi thiết bị đang ở. Để trống thì hệ thống tự cập nhật theo nơi được giao tới.'"
-    />
+    @include('partials.forms.edit.location-cascade', [
+        'fieldname' => 'location_id',
+        'translated_name' => 'Vị trí hiện tại (rạp)',
+        'child_label' => 'Vị trí hiện tại (phòng)',
+        'help_text' => 'Chọn rạp trước, rồi chọn phòng của rạp đó. Để trống (không chọn rạp) thì hệ thống tự cập nhật theo nơi được giao tới.',
+        'item' => $item,
+    ])
 
     {{-- Default (ready-to-deploy) location --}}
     <x-input.location-select
