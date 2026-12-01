@@ -80,7 +80,7 @@ class RestoreFromBackupPruningTest extends TestCase
 
         file_put_contents($uploadsRoot.'/logo.png', 'bytes');
         file_put_contents($uploadsRoot.'/logo.svg', 'bytes');
-        file_put_contents($uploadsRoot.'/favicon.ico', 'bytes');
+        file_put_contents($uploadsRoot.'/logo.ico', 'bytes');
         file_put_contents($uploadsRoot.'/favicon-uploaded.png', 'bytes');
         file_put_contents($uploadsRoot.'/Setting-labels-1-abc.png', 'bytes');
         file_put_contents($uploadsRoot.'/setting-pdfs-1-xyz.png', 'bytes');
@@ -97,7 +97,7 @@ class RestoreFromBackupPruningTest extends TestCase
 
         $this->assertFileDoesNotExist($uploadsRoot.'/logo.png');
         $this->assertFileDoesNotExist($uploadsRoot.'/logo.svg');
-        $this->assertFileDoesNotExist($uploadsRoot.'/favicon.ico');
+        $this->assertFileDoesNotExist($uploadsRoot.'/logo.ico');
         $this->assertFileDoesNotExist($uploadsRoot.'/favicon-uploaded.png');
         $this->assertFileDoesNotExist($uploadsRoot.'/Setting-labels-1-abc.png');
         $this->assertFileDoesNotExist($uploadsRoot.'/setting-pdfs-1-xyz.png');
