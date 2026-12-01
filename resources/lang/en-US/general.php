@@ -204,7 +204,7 @@ return [
     'deletion_failed' => 'Deletion failed',
     'departments' => 'Departments',
     'department' => 'Department',
-    'deployed' => 'Deployed',
+    'deployed' => 'Đã bàn giao',
     'depreciation' => 'Depreciation',
     'depreciation_type' => 'Depreciation Type',
     'depreciations' => 'Depreciations',
