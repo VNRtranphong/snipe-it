@@ -146,10 +146,11 @@
                              different location or clearing via the select2 X
                              button. --}}
                     <x-input.location-select
-                        :label="'Vị trí hiện tại'"
+                        :label="'Thu hồi về'"
                         name="location_id"
                         :selected="old('location_id', $asset->rtd_location_id)"
                         :company_id="$asset->company_id"
+                        :helpText="'Nơi thiết bị về sau khi thu hồi. Mặc định là vị trí mặc định của thiết bị; chọn nơi khác nếu cần, hoặc bấm dấu X để bỏ trống.'"
                     />
 
                         <x-input.location-select
