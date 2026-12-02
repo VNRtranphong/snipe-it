@@ -190,6 +190,63 @@ class IncidentDocumentService
      * A person sets / corrects the cinema of one incident. An empty site clears
      * the manual value and lets the auto/history value take over again.
      */
+    /**
+     * Maintenance ids that already have a cinema row of any kind (auto, manual,
+     * or a "none" marker). Used to skip re-resolving incidents we have already
+     * looked at — including ones the history could not place.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, bool>
+     */
+    public function storedIds(array $ids): array
+    {
+        if (! $this->sitesReady() || ! $ids) {
+            return [];
+        }
+        $out = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            foreach (DB::table(self::SITES)->whereIn('maintenance_id', $chunk)->pluck('maintenance_id') as $mid) {
+                $out[(int) $mid] = true;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Mark incidents whose cinema could not be worked out from history, so the
+     * report stops re-resolving them on every view. The "Tính lại rạp" button
+     * (storeAutoPlaces) still overwrites these if a real site turns up later.
+     *
+     * @param  list<int>  $mids
+     */
+    public function markAttempted(array $mids): int
+    {
+        if (! $this->sitesReady() || ! $mids) {
+            return 0;
+        }
+        $existing = [];
+        foreach (array_chunk($mids, 500) as $chunk) {
+            foreach (DB::table(self::SITES)->whereIn('maintenance_id', $chunk)->pluck('maintenance_id') as $mid) {
+                $existing[(int) $mid] = true;
+            }
+        }
+        $n = 0;
+        foreach ($mids as $mid) {
+            $mid = (int) $mid;
+            if (isset($existing[$mid])) {
+                continue;
+            }
+            DB::table(self::SITES)->insert([
+                'maintenance_id' => $mid, 'site' => null, 'hall' => null,
+                'source' => 'none', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $n++;
+        }
+
+        return $n;
+    }
+
     public function setManualPlace(int $maintenanceId, string $site, string $hall, ?int $userId): bool
     {
         if (! $this->sitesReady()) {

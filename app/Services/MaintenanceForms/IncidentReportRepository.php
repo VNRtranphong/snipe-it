@@ -126,22 +126,26 @@ class IncidentReportRepository
         // on the incident date (from its movement history), use it now and
         // remember it so a later transfer never drags the incident along.
         if ($docService->sitesReady()) {
+            // Skip incidents we have already resolved or already tried (including
+            // ones history could not place), so a report is not re-querying the
+            // movement log on every view.
+            $stored = $docService->storedIds($maintenances->pluck('id')->map(fn ($id) => (int) $id)->all());
             $need = [];
             foreach ($maintenances as $m) {
                 $mid = (int) $m->id;
-                if (isset($places[$mid]) || ! $m->asset) {
+                if (isset($places[$mid]) || isset($stored[$mid]) || ! $m->asset) {
                     continue;
                 }
                 $date = $m->start_date instanceof Carbon
                     ? $m->start_date
                     : ($m->start_date ? Carbon::parse((string) $m->start_date) : null);
                 if ($date) {
-                    $need[] = ['maintenance_id' => $mid, 'asset_id' => (int) $m->asset->id, 'date' => $date];
+                    $need[$mid] = ['maintenance_id' => $mid, 'asset_id' => (int) $m->asset->id, 'date' => $date];
                 }
             }
             if ($need) {
                 $toStore = [];
-                foreach (app(IncidentSiteResolver::class)->resolve($need) as $mid => $p) {
+                foreach (app(IncidentSiteResolver::class)->resolve(array_values($need)) as $mid => $p) {
                     $site = (string) ($p['site'] ?? '');
                     if ($site === '' || InventoryRepository::isExcludedSite($site)) {
                         continue;
@@ -149,12 +153,12 @@ class IncidentReportRepository
                     $places[$mid] = ['site' => $site, 'hall' => (string) ($p['hall'] ?? ''), 'source' => 'auto'];
                     $toStore[$mid] = ['site' => $site, 'hall' => (string) ($p['hall'] ?? '')];
                 }
-                if ($toStore) {
-                    try {
-                        $docService->storeAutoPlaces($toStore);
-                    } catch (\Throwable $e) {
-                        // Reporting must never fail because of a background stamp.
-                    }
+                $attempted = array_values(array_diff(array_keys($need), array_keys($toStore)));
+                try {
+                    $docService->storeAutoPlaces($toStore);
+                    $docService->markAttempted($attempted);
+                } catch (\Throwable $e) {
+                    // Reporting must never fail because of a background stamp.
                 }
             }
         }
