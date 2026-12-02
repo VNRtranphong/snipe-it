@@ -409,8 +409,9 @@ class CertificateImportService
         }
         $updated = 0;
         $failed = [];
+        $assetsById = Asset::whereIn('id', array_map('intval', array_keys($dates)))->get()->keyBy('id');
         foreach ($dates as $id => $date) {
-            $asset = Asset::find((int) $id);
+            $asset = $assetsById->get((int) $id);
             if (! $asset || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
                 continue;
             }

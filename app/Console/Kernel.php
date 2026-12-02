@@ -36,6 +36,11 @@ class Kernel extends ConsoleKernel
         $schedule->command('snipeit:push-inventory')
             ->dailyAt('03:00')
             ->withoutOverlapping();
+
+        // Gán rạp cho các sự cố/bảo trì theo lịch sử điều chuyển, chạy nền.
+        $schedule->command('incident:resolve-sites')
+            ->dailyAt('02:30')
+            ->withoutOverlapping();
     }
 
     /**

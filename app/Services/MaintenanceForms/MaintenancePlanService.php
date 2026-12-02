@@ -769,14 +769,15 @@ class MaintenancePlanService
         $now = Carbon::now();
         $items = DB::table(self::ITEMS)->where('run_id', $runId)->get();
         $allGood = true;
+        $byId = Maintenance::whereIn('id', $items->pluck('maintenance_id')->all())->get()->keyBy('id');
 
-        DB::transaction(function () use ($items, $goodItemIds, $now, $userId, $runId, $note, &$allGood) {
+        DB::transaction(function () use ($items, $goodItemIds, $now, $userId, $runId, $note, $byId, &$allGood) {
             foreach ($items as $item) {
                 $good = in_array((int) $item->id, $goodItemIds, true);
                 $allGood = $allGood && $good;
                 DB::table(self::ITEMS)->where('id', $item->id)->update(['good' => $good, 'updated_at' => $now]);
 
-                $m = Maintenance::find($item->maintenance_id);
+                $m = $byId->get($item->maintenance_id);
                 if (! $m || $m->completed_at) {
                     continue;
                 }
@@ -834,15 +835,16 @@ class MaintenancePlanService
             throw new RuntimeException('Chỉ hủy được đợt đang thực hiện.');
         }
         $items = DB::table(self::ITEMS)->where('run_id', $runId)->get();
+        $byId = Maintenance::whereIn('id', $items->pluck('maintenance_id')->all())->get()->keyBy('id');
         foreach ($items as $item) {
-            $m = Maintenance::find($item->maintenance_id);
+            $m = $byId->get($item->maintenance_id);
             if ($m && $m->completed_at) {
                 throw new RuntimeException('Đã có phiếu hoàn thành (#'.$m->id.'), không hủy được. Hãy bấm Hoàn thành.');
             }
         }
-        DB::transaction(function () use ($items, $runId) {
+        DB::transaction(function () use ($items, $byId, $runId) {
             foreach ($items as $item) {
-                Maintenance::find($item->maintenance_id)?->delete();
+                $byId->get($item->maintenance_id)?->delete();
             }
             DB::table(self::ITEMS)->where('run_id', $runId)->delete();
             DB::table(self::RUNS)->where('id', $runId)->delete();

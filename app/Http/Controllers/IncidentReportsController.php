@@ -254,8 +254,9 @@ class IncidentReportsController extends Controller
             $bytesOf = fn (string $hash) => is_file($dir.DIRECTORY_SEPARATOR.$hash) ? (string) file_get_contents($dir.DIRECTORY_SEPARATOR.$hash) : null;
             $store = self::getMapStoragePath()['assets'];
             if ($request->boolean('attach') || $request->boolean('attach_zip')) {
+                $assetsById = \App\Models\Asset::whereIn('id', array_keys($chosen))->get()->keyBy('id');
                 foreach ($chosen as $id => $c) {
-                    $asset = \App\Models\Asset::find($id);
+                    $asset = $assetsById->get($id);
                     if (! $asset) {
                         continue;
                     }
@@ -362,9 +363,14 @@ class IncidentReportsController extends Controller
         if (! $ids) {
             return redirect()->back()->with('error', 'Chưa chọn phiếu nào để chốt.');
         }
-        if (count($ids) > 100) {
-            return redirect()->back()->with('error', 'Mỗi lần chốt tối đa 100 phiếu. Hãy thu hẹp lựa chọn.');
+        if (count($ids) > 50) {
+            return redirect()->back()->with('error', 'Mỗi lần chốt tối đa 50 phiếu. Hãy thu hẹp lựa chọn.');
         }
+
+        // Each lock builds two Excel files, so a full batch can run long; keep
+        // the request alive and finish even if the user navigates away.
+        @set_time_limit(0);
+        @ignore_user_abort(true);
 
         $maintenances = Maintenance::with([
             'asset.model.category', 'asset.location.parent', 'asset.defaultLoc', 'asset.assignedTo',

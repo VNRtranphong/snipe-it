@@ -76,7 +76,7 @@
                 <button type="submit" class="btn btn-sm bg-orange" id="bl-submit" disabled>
                     <i class="fas fa-lock" aria-hidden="true"></i> Chốt biên bản đã chọn (<span id="bl-count">0</span>)
                 </button>
-                <span class="text-muted" style="font-size:12px; margin-left:6px">Tối đa 100 phiếu mỗi lần.</span>
+                <span class="text-muted" style="font-size:12px; margin-left:6px">Tối đa 50 phiếu mỗi lần.</span>
             </div>
 
             <div class="table-responsive">

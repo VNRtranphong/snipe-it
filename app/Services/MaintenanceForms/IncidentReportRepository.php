@@ -125,7 +125,7 @@ class IncidentReportRepository
         // For incidents with no stored cinema yet, work out where the asset was
         // on the incident date (from its movement history), use it now and
         // remember it so a later transfer never drags the incident along.
-        if ($docService->sitesReady()) {
+        if ($docService->sitesReady() && config('incident_reports.autostamp_on_view', true)) {
             // Skip incidents we have already resolved or already tried (including
             // ones history could not place), so a report is not re-querying the
             // movement log on every view.
@@ -219,6 +219,66 @@ class IncidentReportRepository
         }
 
         return $doc->storeAutoPlaces($store);
+    }
+
+    /**
+     * Background equivalent of the on-view auto-stamp: resolve and store the
+     * cinema for incidents in a range that have none yet, and mark the ones
+     * history cannot place. Used by the `incident:resolve-sites` command.
+     *
+     * @param  array{from: Carbon, to: Carbon}  $f
+     * @return array{stamped: int, attempted: int, scanned: int}
+     */
+    public function stampSites(array $f): array
+    {
+        $doc = app(IncidentDocumentService::class);
+        if (! $doc->sitesReady()) {
+            return ['stamped' => 0, 'attempted' => 0, 'scanned' => 0];
+        }
+
+        $maintenances = Maintenance::query()
+            ->with('asset:id')
+            ->whereBetween('start_date', [$f['from'], $f['to']])
+            ->orderByDesc('start_date')
+            ->limit(self::MAX_ROWS)
+            ->get();
+
+        $ids = $maintenances->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $places = $doc->places($ids);
+        $stored = $doc->storedIds($ids);
+
+        $need = [];
+        foreach ($maintenances as $m) {
+            $mid = (int) $m->id;
+            if (isset($places[$mid]) || isset($stored[$mid]) || ! $m->asset) {
+                continue;
+            }
+            $date = $m->start_date instanceof Carbon
+                ? $m->start_date
+                : ($m->start_date ? Carbon::parse((string) $m->start_date) : null);
+            if ($date) {
+                $need[$mid] = ['maintenance_id' => $mid, 'asset_id' => (int) $m->asset->id, 'date' => $date];
+            }
+        }
+        if (! $need) {
+            return ['stamped' => 0, 'attempted' => 0, 'scanned' => count($ids)];
+        }
+
+        $toStore = [];
+        foreach (app(IncidentSiteResolver::class)->resolve(array_values($need)) as $mid => $p) {
+            $site = (string) ($p['site'] ?? '');
+            if ($site === '' || InventoryRepository::isExcludedSite($site)) {
+                continue;
+            }
+            $toStore[$mid] = ['site' => $site, 'hall' => (string) ($p['hall'] ?? '')];
+        }
+        $attempted = array_values(array_diff(array_keys($need), array_keys($toStore)));
+
+        return [
+            'stamped' => $doc->storeAutoPlaces($toStore),
+            'attempted' => $doc->markAttempted($attempted),
+            'scanned' => count($ids),
+        ];
     }
 
     /**
