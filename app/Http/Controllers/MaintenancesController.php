@@ -108,6 +108,9 @@ class MaintenancesController extends Controller
             $maintenance->notes = $request->input('notes');
             $this->fillCinemaCancelled($maintenance, $request);
             $maintenance->url = $request->input('url');
+            $maintenance->incident_remark = $request->input('incident_remark');
+            $maintenance->incident_solution = $request->input('incident_solution');
+            $maintenance->incident_materials = $request->input('incident_materials');
 
             // Save the asset maintenance data
             $maintenance->asset_id = $asset->id;
@@ -218,6 +221,9 @@ class MaintenancesController extends Controller
         $maintenance->expected_completion_date = $request->input('expected_completion_date', $request->input('completion_date'));
         $maintenance->responsible_party_id = $request->input('responsible_party_id');
         $maintenance->url = $request->input('url');
+        $maintenance->incident_remark = $request->input('incident_remark');
+        $maintenance->incident_solution = $request->input('incident_solution');
+        $maintenance->incident_materials = $request->input('incident_materials');
         $request->handleImages($maintenance);
 
         $shouldLogComplete = $this->applyCompletionState(

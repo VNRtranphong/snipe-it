@@ -145,11 +145,35 @@
                 />
 
                 <x-form.row
-                    :label="trans('general.notes')"
+                    :label="'Mô tả sự cố'"
                     :$item
                     name="url"
                     type="textarea"
                     placeholder="Nhập mô tả sự cố"
+                />
+
+                <x-form.row
+                    :label="'Ghi chú'"
+                    :$item
+                    name="incident_remark"
+                    type="textarea"
+                    placeholder="Ghi chú thêm — sẽ đưa vào cột Ghi chú trên biên bản sự cố"
+                />
+
+                <x-form.row
+                    :label="'Phương án xử lý'"
+                    :$item
+                    name="incident_solution"
+                    type="textarea"
+                    placeholder="Phương án xử lý — đưa vào cột Phương án trên Service Report"
+                />
+
+                <x-form.row
+                    :label="'Vật tư cần dùng'"
+                    :$item
+                    name="incident_materials"
+                    type="textarea"
+                    placeholder="Vật tư cần dùng — đưa vào mục C (Vật tư) trên Service Report"
                 />
 
                 <x-input.image-upload :item="$item" :imagePath="app('maintenances_path')"/>

@@ -175,6 +175,9 @@ class MaintenanceFormExporter
             'id' => (int) $maintenance->id,
             'name' => (string) $maintenance->name,
             'description' => trim((string) $maintenance->url),
+            'remark' => trim((string) $maintenance->incident_remark),
+            'solution' => trim((string) $maintenance->incident_solution),
+            'materials' => trim((string) $maintenance->incident_materials),
             'cancelled_shows' => trim(strip_tags((string) $maintenance->notes)),
             'cancelled_cinema' => trim((string) ($maintenance->cancelled_shows_cinema ?? '')),
             'type' => (string) ($maintenance->maintenanceType?->name ?? ''),
@@ -306,13 +309,13 @@ class MaintenanceFormExporter
         $x->setCell($s, 'G11', 'Hall: '.$d['hall']);
 
         // II. Thông tin sự cố
-        $description = 'Ngày '.$d['start_date'].': '.$d['name'];
+        $description = '_ Ngày '.$d['start_date'].': '.$d['name'];
         if ($d['description'] !== '') {
             $description .= "\n".$d['description'];
         }
         $x->setCell($s, 'B14', $description);
         $x->setCell($s, 'H14', self::cancelledText($d));
-        $x->setCell($s, 'J14', ''); // Ghi chú: để trống cho ghi tay
+        $x->setCell($s, 'J14', $d['remark'] ?? ''); // Ghi chú từ form sự cố
 
         // Grow the row when the description is long (template row = 84.6pt ≈ 5 lines).
         $lines = self::estimateLines($description, 60);
@@ -490,8 +493,11 @@ class MaintenanceFormExporter
         $x->setCell($s, 'B17', self::workLine($d['name']));
         self::writeLevels($x, $s, []);
 
-        $x->setCell($s, 'K17', $d['is_warranty'] ? 'Bảo hành' : $d['type']);
+        $x->setCell($s, 'K17', ($d['solution'] ?? '') !== '' ? $d['solution'] : ($d['is_warranty'] ? 'Bảo hành' : $d['type']));
         $x->setCell($s, 'M17', $d['completed_at'] !== '' ? 'Hoàn thành' : 'Đang xử lý');
+        if (($d['materials'] ?? '') !== '') {
+            $x->setCell($s, 'B24', $d['materials']); // C: Vật tư cần dùng
+        }
         $tech = IncidentReportRepository::cancelledCount((string) $d['cancelled_shows']);
         $cinema = IncidentReportRepository::cancelledCount((string) ($d['cancelled_cinema'] ?? ''));
         if ($tech > 0 && $cinema > 0) {
