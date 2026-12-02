@@ -549,6 +549,7 @@
                             <a href="{{ route('incident-reports.certificates.import') }}" class="btn btn-primary btn-xs"><i class="fas fa-upload" aria-hidden="true"></i> Nạp file certificate</a>
                         @endif
                         <a href="{{ route('incident-reports.certificates.export') }}" class="btn btn-success btn-xs"><i class="fas fa-file-excel" aria-hidden="true"></i> Xuất Excel</a>
+                        <a href="{{ route('incident-reports.certificates.export-all') }}" class="btn btn-success btn-xs"><i class="fas fa-file-excel" aria-hidden="true"></i> Xuất tất cả</a>
                     </div>
                 </div>
                 <div class="box-body">

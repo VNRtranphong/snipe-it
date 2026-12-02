@@ -280,6 +280,8 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
         ->name('incident-reports.summary');
     Route::get('certificates/export', [IncidentReportsController::class, 'certificatesExport'])
         ->name('incident-reports.certificates.export');
+    Route::get('certificates/export-all', [IncidentReportsController::class, 'certificatesExportAll'])
+        ->name('incident-reports.certificates.export-all');
     Route::get('certificates/import', [IncidentReportsController::class, 'certificatesImport'])
         ->name('incident-reports.certificates.import')
         ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))

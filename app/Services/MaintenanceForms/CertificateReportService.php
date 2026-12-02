@@ -153,9 +153,38 @@ class CertificateReportService
         usort($list, fn ($a, $b) => $a['days_left'] <=> $b['days_left'] ?: strnatcasecmp($a['site'], $b['site']));
         ksort($byYear);
 
+        // Full list (every server that has a certificate), for "Xuất tất cả".
+        $all = [];
+        foreach ($rows as $r) {
+            if ($r['expires'] instanceof Carbon) {
+                $days = (int) floor(($r['expires']->copy()->startOfDay()->getTimestamp() - $today->getTimestamp()) / 86400);
+                $r['days_left'] = $days;
+                $r['expires_label'] = $r['expires']->format('d/m/Y');
+                $r['state'] = $days < 0 ? 'expired' : ($days <= self::URGENT_DAYS ? 'urgent' : ($r['expires']->gt($limit) ? 'ok' : 'soon'));
+            } else {
+                $r['days_left'] = null;
+                $r['expires_label'] = trim((string) ($r['raw'] ?? ''));
+                $r['state'] = 'invalid';
+            }
+            $all[] = $r;
+        }
+        usort($all, function ($a, $b) {
+            $an = $a['days_left'] === null;
+            $bn = $b['days_left'] === null;
+            if ($an !== $bn) {
+                return $an <=> $bn; // dòng không đọc được hạn xuống cuối
+            }
+            if ($an) {
+                return strnatcasecmp($a['site'], $b['site']);
+            }
+
+            return $a['days_left'] <=> $b['days_left'] ?: strnatcasecmp($a['site'], $b['site']);
+        });
+
         return [
             'fields' => $fields,
             'rows' => $list,
+            'all' => $all,
             'unreadable' => $unreadable,
             'by_year' => $byYear,
             'year_now' => $yearNow,
@@ -178,7 +207,6 @@ class CertificateReportService
                 $r['hall'] !== '' ? 'Hall '.$r['hall'] : '',
                 $r['name'],
                 $r['model'],
-                $r['asset_tag'],
                 $r['serial'],
                 $r['expires_label'],
                 $r['days_left'] < 0 ? 'Đã hết hạn '.abs($r['days_left']).' ngày' : 'Còn '.$r['days_left'].' ngày',
@@ -189,10 +217,53 @@ class CertificateReportService
         }
 
         $w = new SimpleXlsxWriter;
-        $w->addSheet('Certificate', ['STT', 'Rạp', 'Phòng', 'Thiết bị', 'Model', 'Mã TS', 'Serial', 'Hạn certificate', 'Tình trạng'], $rows, [
+        $w->addSheet('Certificate', ['STT', 'Rạp', 'Phòng', 'Thiết bị', 'Model', 'Serial', 'Hạn certificate', 'Tình trạng'], $rows, [
             'title' => 'CERTIFICATE HẾT HẠN TRONG '.self::MONTHS_AHEAD.' THÁNG TỚI',
             'subtitle' => 'Theo custom field: '.implode(', ', $report['fields']).'  |  Xuất lúc '.date('d/m/Y H:i'),
-            'widths' => [5, 22, 9, 28, 18, 13, 18, 15, 20],
+            'widths' => [5, 22, 9, 28, 18, 18, 15, 20],
+            'rowStyles' => $styles,
+        ]);
+
+        return $w->save($path);
+    }
+
+    /**
+     * Export EVERY server certificate (not just the ones expiring soon).
+     *
+     * @param  array<string, mixed>  $report
+     */
+    public static function exportAll(array $report, string $path): string
+    {
+        $rows = [];
+        $styles = [];
+        foreach (($report['all'] ?? []) as $i => $r) {
+            if ($r['days_left'] === null) {
+                $status = 'Không đọc được hạn';
+            } elseif ($r['days_left'] < 0) {
+                $status = 'Đã hết hạn '.abs($r['days_left']).' ngày';
+            } else {
+                $status = 'Còn '.$r['days_left'].' ngày';
+            }
+            $rows[] = [
+                $i + 1,
+                $r['site'] !== '' ? $r['site'] : InventoryRepository::NO_SITE,
+                $r['hall'] !== '' ? 'Hall '.$r['hall'] : '',
+                $r['name'],
+                $r['model'],
+                $r['serial'],
+                $r['expires_label'],
+                $status,
+            ];
+            if (in_array($r['state'], ['expired', 'urgent', 'invalid'], true)) {
+                $styles[$i] = 'red';
+            }
+        }
+
+        $w = new SimpleXlsxWriter;
+        $w->addSheet('Certificate', ['STT', 'Rạp', 'Phòng', 'Thiết bị', 'Model', 'Serial', 'Hạn certificate', 'Tình trạng'], $rows, [
+            'title' => 'TẤT CẢ CERTIFICATE SERVER',
+            'subtitle' => 'Theo custom field: '.implode(', ', $report['fields']).'  |  '.count($rows).' server  |  Xuất lúc '.date('d/m/Y H:i'),
+            'widths' => [5, 22, 9, 28, 18, 18, 15, 20],
             'rowStyles' => $styles,
         ]);
 

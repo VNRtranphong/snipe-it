@@ -477,6 +477,16 @@ class IncidentReportsController extends Controller
             ->deleteFileAfterSend(true);
     }
 
+    public function certificatesExportAll(): BinaryFileResponse
+    {
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'certs_all_'.Str::random(16).'.xlsx';
+        CertificateReportService::exportAll(app(CertificateReportService::class)->report(), $path);
+
+        return response()
+            ->download($path, 'CertificateTatCa_'.Carbon::now()->format('d-m-Y').'.xlsx')
+            ->deleteFileAfterSend(true);
+    }
+
     /** Excel: license cần mua tiếp (per cinema, quantity = rooms). */
     public function licensesExport(Request $request, LicenseReportService $licenses): BinaryFileResponse
     {
