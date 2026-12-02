@@ -390,6 +390,11 @@
                         <a href="{{ route('incident-reports.summary', $q + ['site' => $filters['site']]) }}" class="btn btn-success btn-sm">
                             <i class="fas fa-file-excel" aria-hidden="true"></i> Xuất tổng hợp (Excel)
                         </a>
+                        @if (! empty($canLock))
+                            <a href="{{ route('incident-reports.batch-lock') }}" class="btn btn-sm bg-purple" title="Mở trang chốt biên bản hàng loạt">
+                                <i class="fas fa-lock" aria-hidden="true"></i> Chốt biên bản hàng loạt
+                            </a>
+                        @endif
                         <span class="text-muted" style="margin:0 6px">|</span>
                         <span>Đã chọn <strong id="ir-selected-count">0</strong>:</span>
                         <button type="submit" name="type" value="bbsc" class="btn btn-sm bg-orange ir-needs-selection" disabled>

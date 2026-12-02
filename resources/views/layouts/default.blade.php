@@ -596,16 +596,10 @@
                                             Cam kết &amp; KPI năm
                                         </a>
                                     </li>
-                                    <li{!! (request()->is('incident-reports*') && ! request()->is('incident-reports/inventory*') && ! request()->is('incident-reports/batch-lock*') ? ' class="active" aria-current="page"' : '') !!}>
+                                    <li{!! (request()->is('incident-reports*') && ! request()->is('incident-reports/inventory*') ? ' class="active" aria-current="page"' : '') !!}>
                                         <a href="{{ route('incident-reports.index') }}">
                                             <i class="fas fa-list fa-fw" aria-hidden="true"></i>
                                             Báo cáo sự cố
-                                        </a>
-                                    </li>
-                                    <li{!! (request()->is('incident-reports/batch-lock*') ? ' class="active" aria-current="page"' : '') !!}>
-                                        <a href="{{ route('incident-reports.batch-lock') }}">
-                                            <i class="fas fa-lock fa-fw" aria-hidden="true"></i>
-                                            Chốt biên bản hàng loạt
                                         </a>
                                     </li>
                                     <li{!! (request()->is('incident-stats*') ? ' class="active" aria-current="page"' : '') !!}>
