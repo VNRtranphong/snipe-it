@@ -152,7 +152,11 @@ class IncidentSiteResolver
             return [];
         }
         $out = [];
-        $locations = Location::with('parent:id,name')
+        // Bypass the company scope (keep SoftDeletes) so a site resolves even
+        // when this runs without an authenticated user (CLI / scheduler) under
+        // FMCS; we only read the location's name and parent here.
+        $locations = Location::withoutGlobalScope(\App\Models\CompanyableScope::class)
+            ->with(['parent' => fn ($q) => $q->withoutGlobalScope(\App\Models\CompanyableScope::class)->select('id', 'name')])
             ->whereIn('id', $locIds)
             ->get(['id', 'name', 'parent_id']);
         foreach ($locations as $loc) {

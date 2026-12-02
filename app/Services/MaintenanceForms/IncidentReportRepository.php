@@ -236,8 +236,13 @@ class IncidentReportRepository
             return ['stamped' => 0, 'attempted' => 0, 'scanned' => 0];
         }
 
+        // Runs from the CLI / scheduler with no authenticated user, so the
+        // company scopes would filter everything out under FMCS. Drop just the
+        // Companyable scopes (keep SoftDeletes) so the job sees every company's
+        // incidents, like Snipe's own system jobs do.
         $maintenances = Maintenance::query()
-            ->with('asset:id')
+            ->withoutGlobalScope(\App\Models\CompanyableChildScope::class)
+            ->with(['asset' => fn ($q) => $q->withoutGlobalScope(\App\Models\CompanyableScope::class)->select('id')])
             ->whereBetween('start_date', [$f['from'], $f['to']])
             ->orderByDesc('start_date')
             ->limit(self::MAX_ROWS)
