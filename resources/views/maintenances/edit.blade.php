@@ -149,7 +149,7 @@
                     :$item
                     name="url"
                     type="textarea"
-                    placeholder="Nhập mô tả sự cố"
+                    placeholder="Nhập mô tả sự cố — sẽ đưa vào cột Mô tả sự cố trên biên bản sự cố"
                 />
 
                 <x-form.row
@@ -157,7 +157,7 @@
                     :$item
                     name="incident_remark"
                     type="textarea"
-                    placeholder="Ghi chú thêm — sẽ đưa vào cột Ghi chú trên biên bản sự cố"
+                    placeholder="Ghi chú — sẽ đưa vào cột Ghi chú trên biên bản sự cố"
                 />
 
                 <x-form.row
