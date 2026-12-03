@@ -3,7 +3,7 @@
 namespace App\Services\MaintenanceForms;
 
 use App\Models\Asset;
-use Illuminate\Support\Carbon;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
