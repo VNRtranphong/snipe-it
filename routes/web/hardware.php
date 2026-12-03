@@ -311,6 +311,17 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
             ->push('Chốt biên bản hàng loạt', route('incident-reports.batch-lock')));
     Route::post('batch-lock', [IncidentReportsController::class, 'batchLockRun'])
         ->name('incident-reports.batch-lock.run');
+    Route::get('maintenance-backups', [IncidentReportsController::class, 'maintenanceBackups'])
+        ->name('incident-reports.maintenance-backups')
+        ->breadcrumbs(fn (Trail $trail) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Sao lưu Maintenance', route('incident-reports.maintenance-backups')));
+    Route::post('maintenance-backups/run', [IncidentReportsController::class, 'maintenanceBackupRun'])
+        ->name('incident-reports.maintenance-backups.run');
+    Route::post('maintenance-backups/restore', [IncidentReportsController::class, 'maintenanceBackupRestore'])
+        ->name('incident-reports.maintenance-backups.restore');
+    Route::get('maintenance-backups/{file}/download', [IncidentReportsController::class, 'maintenanceBackupDownload'])
+        ->name('incident-reports.maintenance-backups.download');
     Route::get('{maintenance}/site', [IncidentReportsController::class, 'siteEdit'])
         ->name('incident-reports.sites.edit')
         ->breadcrumbs(fn (Trail $trail, $maintenance) => $trail

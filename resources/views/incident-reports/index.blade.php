@@ -395,6 +395,11 @@
                                 <i class="fas fa-lock" aria-hidden="true"></i> Chốt biên bản hàng loạt
                             </a>
                         @endif
+                        @if (! empty($canUnlock))
+                            <a href="{{ route('incident-reports.maintenance-backups') }}" class="btn btn-sm btn-default" title="Sao lưu / phục hồi thư mục báo cáo &amp; hình ảnh maintenances">
+                                <i class="fas fa-database" aria-hidden="true"></i> Sao lưu Maintenance
+                            </a>
+                        @endif
                         <span class="text-muted" style="margin:0 6px">|</span>
                         <span>Đã chọn <strong id="ir-selected-count">0</strong>:</span>
                         <button type="submit" name="type" value="bbsc" class="btn btn-sm bg-orange ir-needs-selection" disabled>

@@ -16,6 +16,7 @@ use App\Services\MaintenanceForms\IncidentSummaryExporter;
 use App\Services\MaintenanceForms\InventoryRepository;
 use App\Services\MaintenanceForms\CertificateReportService;
 use App\Services\MaintenanceForms\LicenseReportService;
+use App\Services\MaintenanceForms\MaintenanceBackupService;
 use App\Services\MaintenanceForms\WarrantyReportService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use ZipArchive;
 
 /**
@@ -485,6 +487,70 @@ class IncidentReportsController extends Controller
         return response()
             ->download($path, 'CertificateTatCa_'.Carbon::now()->format('d-m-Y').'.xlsx')
             ->deleteFileAfterSend(true);
+    }
+
+    // ------------------------------------------------------------------
+    // Sao lưu / phục hồi thư mục maintenances (superuser)
+    // ------------------------------------------------------------------
+
+    /** Trang liệt kê các bản sao lưu maintenances, tải về và phục hồi. */
+    public function maintenanceBackups(Request $request, MaintenanceBackupService $backups): View
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+
+        return view('incident-reports.maintenance-backups', ['backups' => $backups->listBackups()]);
+    }
+
+    /** Tạo một bản sao lưu maintenances ngay. */
+    public function maintenanceBackupRun(Request $request, MaintenanceBackupService $backups): RedirectResponse
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+        @set_time_limit((int) config('backup.time_limit', 600));
+
+        $result = $backups->backup();
+
+        if ($result === null) {
+            return redirect()->route('incident-reports.maintenance-backups')
+                ->with('error', 'Không tìm thấy thư mục maintenances để sao lưu.');
+        }
+
+        return redirect()->route('incident-reports.maintenance-backups')
+            ->with('success', 'Đã tạo bản sao lưu: '.$result['files'].' file, '.MaintenanceBackupService::humanSize($result['bytes']).'.');
+    }
+
+    /** Tải về một bản sao lưu. */
+    public function maintenanceBackupDownload(Request $request, string $file, MaintenanceBackupService $backups): StreamedResponse
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+        abort_unless($backups->exists($file), 404);
+
+        return response()->streamDownload(function () use ($backups, $file) {
+            $stream = $backups->readStream($file);
+            fpassthru($stream);
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }, $file, [
+            'Content-Type' => 'application/zip',
+            'Content-Length' => (string) $backups->size($file),
+        ]);
+    }
+
+    /** Phục hồi thư mục maintenances từ một bản sao lưu. */
+    public function maintenanceBackupRestore(Request $request, MaintenanceBackupService $backups): RedirectResponse
+    {
+        abort_unless((bool) $request->user()?->isSuperUser(), 403);
+        $request->validate(['file' => 'required|string']);
+        @set_time_limit((int) config('backup.time_limit', 600));
+
+        $file = (string) $request->input('file');
+        abort_unless($backups->exists($file), 404);
+
+        $result = $backups->restore($file);
+
+        return redirect()->route('incident-reports.maintenance-backups')
+            ->with('success', 'Đã phục hồi '.$result['restored'].' file từ '.$file.
+                ($result['skipped'] > 0 ? ' (bỏ qua '.$result['skipped'].' mục ngoài thư mục maintenances)' : '').'.');
     }
 
     /** Excel: license cần mua tiếp (per cinema, quantity = rooms). */
