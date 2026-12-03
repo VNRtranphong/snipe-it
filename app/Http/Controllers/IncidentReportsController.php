@@ -47,7 +47,6 @@ class IncidentReportsController extends Controller
         private IncidentReportRepository $repository,
         private IncidentDocumentService $documents,
     ) {
-        parent::__construct();
     }
 
     public function index(Request $request): View
