@@ -311,6 +311,11 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
             ->push('Chốt biên bản hàng loạt', route('incident-reports.batch-lock')));
     Route::post('batch-lock', [IncidentReportsController::class, 'batchLockRun'])
         ->name('incident-reports.batch-lock.run');
+    Route::get('device-failures', [IncidentReportsController::class, 'deviceFailures'])
+        ->name('incident-reports.device-failures')
+        ->breadcrumbs(fn (Trail $trail) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Thiết bị hay hỏng', route('incident-reports.device-failures')));
     Route::get('maintenance-backups', [IncidentReportsController::class, 'maintenanceBackups'])
         ->name('incident-reports.maintenance-backups')
         ->breadcrumbs(fn (Trail $trail) => $trail

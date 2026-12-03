@@ -390,6 +390,9 @@
                         <a href="{{ route('incident-reports.summary', $q + ['site' => $filters['site']]) }}" class="btn btn-success btn-sm">
                             <i class="fas fa-file-excel" aria-hidden="true"></i> Xuất tổng hợp (Excel)
                         </a>
+                        <a href="{{ route('incident-reports.device-failures') }}" class="btn btn-sm bg-maroon" title="Thiết bị / model hay hỏng nhất trong kỳ">
+                            <i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Thiết bị hay hỏng
+                        </a>
                         @if (! empty($canLock))
                             <a href="{{ route('incident-reports.batch-lock') }}" class="btn btn-sm bg-purple" title="Mở trang chốt biên bản hàng loạt">
                                 <i class="fas fa-lock" aria-hidden="true"></i> Chốt biên bản hàng loạt

@@ -15,6 +15,7 @@ use App\Services\MaintenanceForms\IncidentStatsService;
 use App\Services\MaintenanceForms\IncidentSummaryExporter;
 use App\Services\MaintenanceForms\InventoryRepository;
 use App\Services\MaintenanceForms\CertificateReportService;
+use App\Services\MaintenanceForms\DeviceFailureReportService;
 use App\Services\MaintenanceForms\LicenseReportService;
 use App\Services\MaintenanceForms\MaintenanceBackupService;
 use App\Services\MaintenanceForms\WarrantyReportService;
@@ -550,6 +551,31 @@ class IncidentReportsController extends Controller
         return redirect()->route('incident-reports.maintenance-backups')
             ->with('success', 'Đã phục hồi '.$result['restored'].' file từ '.$file.
                 ($result['skipped'] > 0 ? ' (bỏ qua '.$result['skipped'].' mục ngoài thư mục maintenances)' : '').'.');
+    }
+
+    /**
+     * "Thiết bị hay hỏng": devices and models ranked by incident count in a
+     * date range (default: the last 12 months), with average repair time.
+     */
+    public function deviceFailures(Request $request, DeviceFailureReportService $report): View
+    {
+        $request->validate(['from' => 'nullable|date', 'to' => 'nullable|date']);
+
+        $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : Carbon::now()->endOfDay();
+        $from = $request->filled('from') ? Carbon::parse($request->input('from'))->startOfDay() : $to->copy()->subYear()->startOfDay();
+        if ($to->lt($from)) {
+            [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
+        }
+
+        return view('incident-reports.device-failures', [
+            'from' => $from,
+            'to' => $to,
+            'byAsset' => $report->byAsset($from, $to),
+            'byModel' => $report->byModel($from, $to),
+            // At or above this many incidents, a device is flagged as a
+            // replacement candidate.
+            'threshold' => 3,
+        ]);
     }
 
     /** Excel: license cần mua tiếp (per cinema, quantity = rooms). */
