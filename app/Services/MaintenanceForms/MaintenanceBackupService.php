@@ -194,17 +194,15 @@ class MaintenanceBackupService
                 continue;
             }
 
-            $normalized = str_replace('\\', '/', $entry);
+            $relative = self::restoreTargetFor($entry);
 
-            if (str_ends_with($normalized, '/')
-                || ! str_starts_with($normalized, self::RESTORE_PREFIX)
-                || str_contains($normalized, '../')) {
+            if ($relative === null) {
                 $skipped++;
 
                 continue;
             }
 
-            $target = $base.$normalized;
+            $target = $base.$relative;
             $dir = dirname($target);
             if (! is_dir($dir)) {
                 mkdir($dir, 0775, true);
@@ -225,6 +223,25 @@ class MaintenanceBackupService
         @unlink($tempZip);
 
         return ['restored' => $restored, 'skipped' => $skipped];
+    }
+
+    /**
+     * For a zip entry name, the project-relative path it may be restored to,
+     * or null if the entry must be skipped: a directory, anything outside the
+     * maintenance folder, or any path trying to escape it. Pure and static so
+     * the safety rule can be unit-tested on its own.
+     */
+    public static function restoreTargetFor(string $entry): ?string
+    {
+        $normalized = str_replace('\\', '/', $entry);
+
+        if (str_ends_with($normalized, '/')
+            || ! str_starts_with($normalized, self::RESTORE_PREFIX)
+            || str_contains($normalized, '../')) {
+            return null;
+        }
+
+        return $normalized;
     }
 
     /**
