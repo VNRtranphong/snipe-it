@@ -107,7 +107,7 @@
             style="display:none;"
         />
         @include ('partials.forms.edit.asset-select', ['translated_name' => trans('general.asset'), 'fieldname' => 'assigned_asset', 'style' => 'display:none;', 'required' => 'false'])
-        @include ('partials.forms.edit.location-select', ['translated_name' => trans('general.location'), 'fieldname' => 'assigned_location', 'style' => 'display:none;', 'required' => 'false'])
+        @include ('partials.forms.edit.location-select', ['translated_name' => 'Giao tới địa điểm', 'fieldname' => 'assigned_location', 'style' => 'display:none;', 'required' => 'false'])
     @endif
 
     {{-- Notes --}}
@@ -123,19 +123,20 @@
          updates location_id to match the checkout target's location
          (user's location, target-location, or parent asset's location).
          See the note under general.location_edit_help. --}}
-    <x-input.location-select
-        :label="trans('general.location')"
-        name="location_id"
-        :selected="old('location_id', $item?->location_id)"
-        :helpText="trans('general.location_edit_help')"
-    />
+    @include('partials.forms.edit.location-cascade', [
+        'fieldname' => 'location_id',
+        'translated_name' => 'Vị trí hiện tại (rạp)',
+        'child_label' => 'Vị trí hiện tại (phòng)',
+        'help_text' => 'Chọn rạp trước, rồi chọn phòng của rạp đó. Để trống (không chọn rạp) thì hệ thống tự cập nhật theo nơi được giao tới.',
+        'item' => $item,
+    ])
 
     {{-- Default (ready-to-deploy) location --}}
     <x-input.location-select
-        :label="trans('admin/hardware/form.default_location')"
+        :label="'Vị trí mặc định (khi chưa giao)'"
         name="rtd_location_id"
         :selected="old('rtd_location_id', $item?->rtd_location_id)"
-        :helpText="trans('general.rtd_location_help')"
+        :helpText="'Nơi thiết bị quay về khi không được giao cho ai.'"
     />
 
     {{-- Requestable --}}

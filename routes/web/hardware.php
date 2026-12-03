@@ -5,6 +5,7 @@ use App\Http\Controllers\Assets\AssetCheckoutController;
 use App\Http\Controllers\Assets\AssetsController;
 use App\Http\Controllers\Assets\BulkAssetsController;
 use App\Http\Controllers\BulkMaintenancesController;
+use App\Http\Controllers\IncidentReportsController;
 use App\Http\Controllers\MaintenancesController;
 use App\Models\Asset;
 use App\Models\Maintenance;
@@ -258,6 +259,202 @@ Route::group(['middleware' => ['auth']], function () {
 Route::post('maintenances/{maintenance}/complete',
     [MaintenancesController::class, 'complete']
 )->name('maintenances.complete')->middleware(['auth']);
+
+Route::get('maintenances/{maintenance}/export/incident-report',
+    [MaintenancesController::class, 'exportIncidentReport']
+)->name('maintenances.export.incident')->middleware(['auth']);
+
+Route::get('maintenances/{maintenance}/export/service-report',
+    [MaintenancesController::class, 'exportServiceReport']
+)->name('maintenances.export.service')->middleware(['auth']);
+
+// Báo cáo sự cố: read-only incident list + BBSC / Service Report exports.
+// Open to every logged-in user on purpose (only the auth middleware).
+Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], function () {
+    Route::get('/', [IncidentReportsController::class, 'index'])
+        ->name('incident-reports.index')
+        ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+        );
+    Route::get('summary', [IncidentReportsController::class, 'summary'])
+        ->name('incident-reports.summary');
+    Route::get('certificates/export', [IncidentReportsController::class, 'certificatesExport'])
+        ->name('incident-reports.certificates.export');
+    Route::get('certificates/export-all', [IncidentReportsController::class, 'certificatesExportAll'])
+        ->name('incident-reports.certificates.export-all');
+    Route::get('certificates/import', [IncidentReportsController::class, 'certificatesImport'])
+        ->name('incident-reports.certificates.import')
+        ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Nạp file certificate', route('incident-reports.certificates.import'))
+        );
+    Route::post('certificates/import', [IncidentReportsController::class, 'certificatesPreview'])
+        ->name('incident-reports.certificates.preview');
+    Route::post('certificates/apply', [IncidentReportsController::class, 'certificatesApply'])
+        ->name('incident-reports.certificates.apply');
+    Route::post('certificates/verify', [IncidentReportsController::class, 'certificatesVerify'])
+        ->name('incident-reports.certificates.verify');
+    Route::get('licenses/export', [IncidentReportsController::class, 'licensesExport'])
+        ->name('incident-reports.licenses.export');
+    Route::get('inventory', [IncidentReportsController::class, 'inventory'])
+        ->name('incident-reports.inventory');
+    Route::get('inventory/export', [IncidentReportsController::class, 'inventoryExport'])
+        ->name('incident-reports.inventory.export');
+    Route::post('bulk', [IncidentReportsController::class, 'bulk'])
+        ->name('incident-reports.bulk');
+    Route::post('sites/recompute', [IncidentReportsController::class, 'sitesRecompute'])
+        ->name('incident-reports.sites.recompute');
+    Route::get('batch-lock', [IncidentReportsController::class, 'batchLock'])
+        ->name('incident-reports.batch-lock')
+        ->breadcrumbs(fn (Trail $trail) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Chốt biên bản hàng loạt', route('incident-reports.batch-lock')));
+    Route::post('batch-lock', [IncidentReportsController::class, 'batchLockRun'])
+        ->name('incident-reports.batch-lock.run');
+    Route::get('maintenance-backups', [IncidentReportsController::class, 'maintenanceBackups'])
+        ->name('incident-reports.maintenance-backups')
+        ->breadcrumbs(fn (Trail $trail) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Sao lưu Maintenance', route('incident-reports.maintenance-backups')));
+    Route::post('maintenance-backups/run', [IncidentReportsController::class, 'maintenanceBackupRun'])
+        ->name('incident-reports.maintenance-backups.run');
+    Route::post('maintenance-backups/restore', [IncidentReportsController::class, 'maintenanceBackupRestore'])
+        ->name('incident-reports.maintenance-backups.restore');
+    Route::get('maintenance-backups/{file}/download', [IncidentReportsController::class, 'maintenanceBackupDownload'])
+        ->name('incident-reports.maintenance-backups.download');
+    Route::get('{maintenance}/site', [IncidentReportsController::class, 'siteEdit'])
+        ->name('incident-reports.sites.edit')
+        ->breadcrumbs(fn (Trail $trail, $maintenance) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Sửa rạp sự cố', route('incident-reports.sites.edit', $maintenance)));
+    Route::post('{maintenance}/site', [IncidentReportsController::class, 'siteUpdate'])
+        ->name('incident-reports.sites.update');
+    Route::get('{maintenance}/incident-report', [IncidentReportsController::class, 'incident'])
+        ->name('incident-reports.incident');
+    Route::get('{maintenance}/service-report', [IncidentReportsController::class, 'service'])
+        ->name('incident-reports.service');
+    Route::post('{maintenance}/lock', [IncidentReportsController::class, 'lock'])
+        ->name('incident-reports.lock');
+    Route::post('{maintenance}/unlock', [IncidentReportsController::class, 'unlock'])
+        ->name('incident-reports.unlock');
+});
+
+// Thống kê sự cố: so sánh theo năm (open to every logged-in user).
+// Sự cố & cam kết: KPI năm (main page of the incident menu). View: every logged-in user; commitment: superuser.
+Route::get('incident-kpi', [IncidentReportsController::class, 'kpi'])
+    ->name('incident-kpi.index')
+    ->middleware(['auth'])
+    ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+        ->push('Sự cố & cam kết', route('incident-kpi.index'))
+    );
+Route::post('incident-kpi', [IncidentReportsController::class, 'kpiSave'])
+    ->name('incident-kpi.save')
+    ->middleware(['auth']);
+Route::get('incident-kpi/export', [IncidentReportsController::class, 'kpiExport'])
+    ->name('incident-kpi.export')
+    ->middleware(['auth']);
+
+Route::get('incident-stats', [IncidentReportsController::class, 'stats'])
+    ->name('incident-stats.index')
+    ->middleware(['auth'])
+    ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+        ->push('Thống kê sự cố', route('incident-stats.index'))
+    );
+
+// Tra cứu thiết bị theo Model / Category (open to every logged-in user).
+Route::get('equipment-lookup', [IncidentReportsController::class, 'inventoryPage'])
+    ->name('equipment-lookup.index')
+    ->middleware(['auth'])
+    ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+        ->push('Tra cứu thiết bị', route('equipment-lookup.index'))
+    );
+
+// Điều chuyển thiết bị + Biên bản điều chuyển, bàn giao nội bộ. View: every logged-in user; actions: asset edit rights.
+Route::group(['prefix' => 'transfers', 'middleware' => ['auth']], function () {
+    Route::get('/', [\App\Http\Controllers\TransferReportsController::class, 'index'])
+        ->name('transfers.index')
+        ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+            ->push('Điều chuyển thiết bị', route('transfers.index'))
+        );
+    Route::post('create', [\App\Http\Controllers\TransferReportsController::class, 'create'])->name('transfers.create');
+    Route::post('create-empty', [\App\Http\Controllers\TransferReportsController::class, 'createEmpty'])->name('transfers.create-empty');
+    Route::get('{document}', [\App\Http\Controllers\TransferReportsController::class, 'edit'])
+        ->whereNumber('document')
+        ->name('transfers.edit')
+        ->breadcrumbs(fn (Trail $trail, $document) => $trail->parent('home', route('home'))
+            ->push('Điều chuyển thiết bị', route('transfers.index'))
+            ->push('Biên bản #'.$document, route('transfers.edit', $document))
+        );
+    Route::post('{document}', [\App\Http\Controllers\TransferReportsController::class, 'update'])->whereNumber('document')->name('transfers.update');
+    Route::post('{document}/assets', [\App\Http\Controllers\TransferReportsController::class, 'addAssets'])->whereNumber('document')->name('transfers.assets');
+    Route::post('{document}/returned', [\App\Http\Controllers\TransferReportsController::class, 'returned'])->whereNumber('document')->name('transfers.returned');
+    Route::post('{document}/delete', [\App\Http\Controllers\TransferReportsController::class, 'destroy'])->whereNumber('document')->name('transfers.delete');
+    Route::get('{document}/export', [\App\Http\Controllers\TransferReportsController::class, 'export'])->whereNumber('document')->name('transfers.export');
+});
+
+// Lịch bảo trì theo rạp × hệ (máy chiếu / âm thanh). View: every logged-in user; actions: asset edit rights.
+Route::group(['prefix' => 'maintenance-plan', 'middleware' => ['auth']], function () {
+    Route::get('/', [\App\Http\Controllers\MaintenancePlanController::class, 'index'])
+        ->name('maintenance-plan.index')
+        ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+            ->push('Lịch bảo trì', route('maintenance-plan.index'))
+        );
+    Route::get('export', [\App\Http\Controllers\MaintenancePlanController::class, 'export'])
+        ->name('maintenance-plan.export');
+    Route::post('start', [\App\Http\Controllers\MaintenancePlanController::class, 'start'])
+        ->name('maintenance-plan.start');
+    Route::post('skip', [\App\Http\Controllers\MaintenancePlanController::class, 'skip'])
+        ->name('maintenance-plan.skip');
+    Route::get('year/{year}', [\App\Http\Controllers\MaintenancePlanController::class, 'year'])
+        ->whereNumber('year')
+        ->name('maintenance-plan.year')
+        ->breadcrumbs(fn (Trail $trail, $year) => $trail->parent('home', route('home'))
+            ->push('Lịch bảo trì', route('maintenance-plan.index'))
+            ->push('Kế hoạch năm '.$year, route('maintenance-plan.year', $year))
+        );
+    Route::get('year/{year}/export', [\App\Http\Controllers\MaintenancePlanController::class, 'yearExport'])
+        ->whereNumber('year')
+        ->name('maintenance-plan.year.export');
+    Route::post('year/{year}/generate', [\App\Http\Controllers\MaintenancePlanController::class, 'yearGenerate'])
+        ->whereNumber('year')
+        ->name('maintenance-plan.year.generate');
+    Route::post('year/{year}/save', [\App\Http\Controllers\MaintenancePlanController::class, 'yearSave'])
+        ->whereNumber('year')
+        ->name('maintenance-plan.year.save');
+    Route::post('year/{year}/add', [\App\Http\Controllers\MaintenancePlanController::class, 'yearAdd'])
+        ->whereNumber('year')
+        ->name('maintenance-plan.year.add');
+    Route::get('run/{run}', [\App\Http\Controllers\MaintenancePlanController::class, 'run'])
+        ->whereNumber('run')
+        ->name('maintenance-plan.run')
+        ->breadcrumbs(fn (Trail $trail, $run) => $trail->parent('home', route('home'))
+            ->push('Lịch bảo trì', route('maintenance-plan.index'))
+            ->push('Đợt bảo trì #'.$run, route('maintenance-plan.run', $run))
+        );
+    Route::get('run/{run}/reports', [\App\Http\Controllers\MaintenancePlanController::class, 'reports'])
+        ->whereNumber('run')
+        ->name('maintenance-plan.reports');
+    Route::post('run/{run}/complete', [\App\Http\Controllers\MaintenancePlanController::class, 'complete'])
+        ->whereNumber('run')
+        ->name('maintenance-plan.complete');
+    Route::post('run/{run}/results', [\App\Http\Controllers\MaintenancePlanController::class, 'results'])
+        ->whereNumber('run')
+        ->name('maintenance-plan.results');
+    Route::post('run/{run}/cancel', [\App\Http\Controllers\MaintenancePlanController::class, 'cancel'])
+        ->whereNumber('run')
+        ->name('maintenance-plan.cancel');
+});
+
+// Bảo hành thiết bị: hạn bảo hành + lịch sử sửa chữa (open to every logged-in user).
+Route::group(['prefix' => 'warranty-report', 'middleware' => ['auth']], function () {
+    Route::get('/', [IncidentReportsController::class, 'warrantyPage'])
+        ->name('warranty-report.index')
+        ->breadcrumbs(fn (Trail $trail) => $trail->parent('home', route('home'))
+            ->push('Bảo hành thiết bị', route('warranty-report.index'))
+        );
+    Route::get('export', [IncidentReportsController::class, 'warrantyExport'])
+        ->name('warranty-report.export');
+});
 
 Route::post('maintenances/bulk',
     [BulkMaintenancesController::class, 'store']

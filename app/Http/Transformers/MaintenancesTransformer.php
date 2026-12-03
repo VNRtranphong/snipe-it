@@ -64,6 +64,7 @@ class MaintenancesTransformer
                 'name' => e($assetmaintenance->asset->defaultLoc->name),
             ] : null,
             'notes' => ($assetmaintenance->notes) ? Helper::parseEscapedMarkedownInline($assetmaintenance->notes) : null,
+            'cancelled_shows_cinema' => $assetmaintenance->cancelled_shows_cinema !== null ? (int) $assetmaintenance->cancelled_shows_cinema : null,
             'supplier' => ($assetmaintenance->supplier) ? [
                 'id' => $assetmaintenance->supplier->id,
                 'name' => e($assetmaintenance->supplier->name),
@@ -71,7 +72,7 @@ class MaintenancesTransformer
             'url' => ($assetmaintenance->url) ? e($assetmaintenance->url) : null,
             'cost' => Helper::formatCurrencyOutput($assetmaintenance->cost),
             'asset_maintenance_type' => e($assetmaintenance->asset_maintenance_type),
-            'start_date' => Helper::getFormattedDateObject($assetmaintenance->start_date, 'date'),
+            'start_date' => Helper::getFormattedDateObject($assetmaintenance->start_date, 'datetime'),
             'asset_maintenance_time' => (int) $assetmaintenance->asset_maintenance_time,
             'expected_completion_date' => Helper::getFormattedDateObject($assetmaintenance->expected_completion_date, 'date'),
             // Legacy alias for `expected_completion_date` (the column was
@@ -175,6 +176,7 @@ class MaintenancesTransformer
             'title' => ($assetmaintenance->name) ? e($assetmaintenance->name) : null, // legacy to not change the shape of the API
             'location' => $locationName ? e($locationName) : null,
             'notes' => ($assetmaintenance->notes) ? Helper::parseEscapedMarkedownInline($assetmaintenance->notes) : null,
+            'cancelled_shows_cinema' => $assetmaintenance->cancelled_shows_cinema !== null ? (int) $assetmaintenance->cancelled_shows_cinema : null,
             'supplier' => $supplierName ? e($supplierName) : null,
             'url' => ($assetmaintenance->url) ? e($assetmaintenance->url) : null,
             'cost' => Helper::formatCurrencyOutput($assetmaintenance->cost),

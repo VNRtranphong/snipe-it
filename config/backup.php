@@ -32,6 +32,23 @@ if (env('BACKUP_ENV') == 'true') {
     $included_dirs[] = base_path('.env');
 }
 
+$excluded_dirs = [
+    base_path('vendor'),
+    base_path('config'),
+    base_path('node_modules'),
+];
+
+/*
+ * The maintenance uploads folder (service reports, incident images) is by
+ * far the largest part of the uploads and changes slowly, so it is backed
+ * up separately via `php artisan snipeit:backup-maintenances` and excluded
+ * here to keep the weekly main backup small. Set
+ * BACKUP_SEPARATE_MAINTENANCES=false to fold it back into the main backup.
+ */
+if (env('BACKUP_SEPARATE_MAINTENANCES', true)) {
+    $excluded_dirs[] = base_path('storage/private_uploads/maintenances');
+}
+
 return [
 
     'backup' => [
@@ -63,11 +80,7 @@ return [
                  *
                  * Directories used by the backup process will automatically be excluded.
                  */
-                'exclude' => [
-                    base_path('vendor'),
-                    base_path('config'),
-                    base_path('node_modules'),
-                ],
+                'exclude' => $excluded_dirs,
 
                 /*
                  * Determines if symlinks should be followed.

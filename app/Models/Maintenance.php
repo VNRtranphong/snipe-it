@@ -62,8 +62,13 @@ class Maintenance extends SnipeModel implements CompanyableChild
         'start_date' => 'required|date',
         'expected_completion_date' => 'date|nullable|after_or_equal:start_date',
         'notes' => 'string|nullable',
+        // "Số suất hủy tính cho Rạp" (notes = "Số suất hủy tính cho Tech").
+        'cancelled_shows_cinema' => 'nullable|integer|min:0',
         'cost' => 'numeric|nullable|gte:0|max:99999999999999999.99',
-        'url' => 'nullable|url|max:255',
+        'url' => 'nullable|string',
+        'incident_remark' => 'nullable|string',
+        'incident_solution' => 'nullable|string',
+        'incident_materials' => 'nullable|string',
         'responsible_party_id' => 'nullable|integer|exists:users,id',
         'completed_by' => 'nullable|integer|exists:users,id',
         'completed_at' => 'nullable|date|after_or_equal:start_date|before_or_equal:now',
@@ -103,8 +108,12 @@ class Maintenance extends SnipeModel implements CompanyableChild
         'completion_date',
         'asset_maintenance_time',
         'notes',
+        'cancelled_shows_cinema',
         'cost',
         'url',
+        'incident_remark',
+        'incident_solution',
+        'incident_materials',
         'checked_out_to_id',
         'checked_out_to_type',
         'responsible_party_id',
@@ -381,6 +390,11 @@ class Maintenance extends SnipeModel implements CompanyableChild
             $value = null;
         }
         $this->attributes['notes'] = $value;
+    }
+
+    public function setCancelledShowsCinemaAttribute($value)
+    {
+        $this->attributes['cancelled_shows_cinema'] = ($value === '' || $value === null) ? null : (int) $value;
     }
 
     public function setExpectedCompletionDateAttribute($value)

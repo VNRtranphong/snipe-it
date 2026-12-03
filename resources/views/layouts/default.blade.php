@@ -20,7 +20,7 @@
     <link rel="apple-touch-startup-image"
           href="{{ ($snipeSettings) && ($snipeSettings->favicon!='') ?  Storage::disk('public')->url(e($snipeSettings->logo)) :  config('app.url').'/img/snipe-logo-bug.png' }}">
     <link rel="shortcut icon" type="image/ico"
-          href="{{ ($snipeSettings) && ($snipeSettings->favicon!='') ?  Storage::disk('public')->url(e($snipeSettings->favicon)) : config('app.url').'/favicon.ico' }}">
+          href="{{ ($snipeSettings) && ($snipeSettings->favicon!='') ?  Storage::disk('public')->url(e($snipeSettings->favicon)) : config('app.url').'/logo.ico' }}">
 
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -49,6 +49,11 @@
         <style>
             {!! $snipeSettings->show_custom_css() !!}
         </style>
+    @endif
+
+    {{-- Custom report pages: bolder box titles --}}
+    @if (request()->is('incident-kpi*', 'incident-reports*', 'incident-stats*', 'equipment-lookup*', 'warranty-report*', 'maintenance-plan*', 'transfers*'))
+        @include('partials.report-headings')
     @endif
 
 
@@ -575,6 +580,76 @@
                                 </ul>
                                 </li>
                             @endif
+
+                            {{-- Sự cố & cam kết: KPI năm (main) > Báo cáo sự cố, Thống kê sự cố. Visible to every logged-in user. --}}
+                            @php $incidentMenu = request()->is('incident-kpi*') || (request()->is('incident-reports*') && ! request()->is('incident-reports/inventory*')) || request()->is('incident-stats*'); @endphp
+                            <li class="treeview{{ $incidentMenu ? ' active menu-open' : '' }}">
+                                <a href="#">
+                                    <i class="fas fa-exclamation-triangle fa-fw" aria-hidden="true"></i>
+                                    <span>Sự cố &amp; cam kết</span>
+                                    <x-icon type="angle-left" class="pull-right fa-fw"/>
+                                </a>
+                                <ul class="treeview-menu">
+                                    <li{!! (request()->is('incident-kpi*') ? ' class="active" aria-current="page"' : '') !!}>
+                                        <a href="{{ route('incident-kpi.index') }}">
+                                            <i class="fas fa-bullseye fa-fw" aria-hidden="true"></i>
+                                            Cam kết &amp; KPI năm
+                                        </a>
+                                    </li>
+                                    <li{!! (request()->is('incident-reports*') && ! request()->is('incident-reports/inventory*') ? ' class="active" aria-current="page"' : '') !!}>
+                                        <a href="{{ route('incident-reports.index') }}">
+                                            <i class="fas fa-list fa-fw" aria-hidden="true"></i>
+                                            Báo cáo sự cố
+                                        </a>
+                                    </li>
+                                    <li{!! (request()->is('incident-stats*') ? ' class="active" aria-current="page"' : '') !!}>
+                                        <a href="{{ route('incident-stats.index') }}">
+                                            <i class="fas fa-chart-line fa-fw" aria-hidden="true"></i>
+                                            Thống kê sự cố
+                                        </a>
+                                    </li>
+                                </ul>
+                            </li>
+
+                            {{-- Ngân sách & Chi phí: separate app on port 8080 of the same host (same target as the top-bar icon from budget-link.blade.php) --}}
+                            <li>
+                                <a href="{{ 'http://'.request()->getHost().':8080/' }}">
+                                    <i class="fas fa-coins fa-fw" aria-hidden="true"></i>
+                                    <span>Báo cáo Ngân sách &amp; Chi phí</span>
+                                </a>
+                            </li>
+
+                            {{-- Tra cứu thiết bị theo Model / Category --}}
+                            <li{!! (request()->is('equipment-lookup*') ? ' class="active" aria-current="page"' : '') !!}>
+                                <a href="{{ route('equipment-lookup.index') }}">
+                                    <i class="fas fa-boxes fa-fw" aria-hidden="true"></i>
+                                    <span>Tra cứu thiết bị</span>
+                                </a>
+                            </li>
+
+                            {{-- Điều chuyển thiết bị --}}
+                            <li{!! (request()->is('transfers*') ? ' class="active" aria-current="page"' : '') !!}>
+                                <a href="{{ route('transfers.index') }}">
+                                    <i class="fas fa-exchange-alt fa-fw" aria-hidden="true"></i>
+                                    <span>Điều chuyển thiết bị</span>
+                                </a>
+                            </li>
+
+                            {{-- Lịch bảo trì theo rạp --}}
+                            <li{!! (request()->is('maintenance-plan*') ? ' class="active" aria-current="page"' : '') !!}>
+                                <a href="{{ route('maintenance-plan.index') }}">
+                                    <i class="fas fa-calendar-check fa-fw" aria-hidden="true"></i>
+                                    <span>Lịch bảo trì</span>
+                                </a>
+                            </li>
+
+                            {{-- Bảo hành thiết bị --}}
+                            <li{!! (request()->is('warranty-report*') ? ' class="active" aria-current="page"' : '') !!}>
+                                <a href="{{ route('warranty-report.index') }}">
+                                    <i class="fas fa-shield-alt fa-fw" aria-hidden="true"></i>
+                                    <span>Bảo hành thiết bị</span>
+                                </a>
+                            </li>
 
 
                         @can('view', \App\Models\License::class)
@@ -1499,5 +1574,7 @@
 
         @include('partials.theme-mode-toggle')
 
-        </body>
+        
+@include('budget-link') {{-- budget-link --}}
+</body>
 </html>

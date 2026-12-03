@@ -11,10 +11,13 @@ use App\Models\Asset;
 use App\Models\Company;
 use App\Models\Maintenance;
 use App\Models\MaintenanceType;
+use App\Services\MaintenanceForms\IncidentDocumentService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * This controller handles all actions related to Asset Maintenance for
@@ -103,7 +106,11 @@ class MaintenancesController extends Controller
             $maintenance->is_warranty = $request->input('is_warranty');
             $maintenance->cost = $request->input('cost');
             $maintenance->notes = $request->input('notes');
+            $this->fillCinemaCancelled($maintenance, $request);
             $maintenance->url = $request->input('url');
+            $maintenance->incident_remark = $request->input('incident_remark');
+            $maintenance->incident_solution = $request->input('incident_solution');
+            $maintenance->incident_materials = $request->input('incident_materials');
 
             // Save the asset maintenance data
             $maintenance->asset_id = $asset->id;
@@ -206,6 +213,7 @@ class MaintenancesController extends Controller
         $maintenance->is_warranty = $request->input('is_warranty', 0);
         $maintenance->cost = $request->input('cost');
         $maintenance->notes = $request->input('notes');
+        $this->fillCinemaCancelled($maintenance, $request);
         $maintenance->asset_maintenance_type = $request->input('asset_maintenance_type');
         $maintenance->maintenance_type_id = $request->input('maintenance_type_id');
         $maintenance->name = $request->input('name');
@@ -213,6 +221,9 @@ class MaintenancesController extends Controller
         $maintenance->expected_completion_date = $request->input('expected_completion_date', $request->input('completion_date'));
         $maintenance->responsible_party_id = $request->input('responsible_party_id');
         $maintenance->url = $request->input('url');
+        $maintenance->incident_remark = $request->input('incident_remark');
+        $maintenance->incident_solution = $request->input('incident_solution');
+        $maintenance->incident_materials = $request->input('incident_materials');
         $request->handleImages($maintenance);
 
         $shouldLogComplete = $this->applyCompletionState(
@@ -304,6 +315,19 @@ class MaintenancesController extends Controller
     /**
      * Stores any generic file uploads submitted from the maintenance form.
      */
+    /**
+     * "Số suất hủy tính cho Rạp" – only once the column exists (migration run),
+     * so the form keeps working before `php artisan migrate`.
+     */
+    private function fillCinemaCancelled(Maintenance $maintenance, Request $request): void
+    {
+        static $hasColumn = null;
+        $hasColumn ??= Schema::hasColumn('maintenances', 'cancelled_shows_cinema');
+        if ($hasColumn) {
+            $maintenance->cancelled_shows_cinema = $request->input('cancelled_shows_cinema');
+        }
+    }
+
     private function storeUploadedFiles(ImageUploadRequest $request, Maintenance $maintenance): void
     {
         if (! $request->hasFile('file')) {
@@ -412,5 +436,32 @@ class MaintenancesController extends Controller
         $this->authorize('view', $maintenance->asset);
 
         return view('maintenances.view')->with('maintenance', $maintenance);
+    }
+
+    /**
+     * Download the "Biên bản sự cố kỹ thuật" form (xlsx) pre-filled
+     * from this maintenance record.
+     */
+    public function exportIncidentReport(Maintenance $maintenance, IncidentDocumentService $documents): BinaryFileResponse
+    {
+        $this->authorize('view', $maintenance->asset);
+
+        // Same numbering / locked copy as the "Báo cáo sự cố" page.
+        $file = $documents->incident($maintenance);
+
+        return response()->download($file['path'], $file['name'])->deleteFileAfterSend($file['temp']);
+    }
+
+    /**
+     * Download the "Maintenance/Services Report - Projection" form (xlsx)
+     * pre-filled from this maintenance record.
+     */
+    public function exportServiceReport(Maintenance $maintenance, IncidentDocumentService $documents): BinaryFileResponse
+    {
+        $this->authorize('view', $maintenance->asset);
+
+        $file = $documents->service($maintenance);
+
+        return response()->download($file['path'], $file['name'])->deleteFileAfterSend($file['temp']);
     }
 }

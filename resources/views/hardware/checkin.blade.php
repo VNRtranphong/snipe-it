@@ -61,7 +61,7 @@
 
                         @if ($asset->defaultLoc)
                             {{-- Default Location (read-only) --}}
-                            <x-form.row :label="trans('admin/hardware/form.default_location')" name="default_location" input_div_class="col-md-6">
+                            <x-form.row :label="'Vị trí mặc định'" name="default_location" input_div_class="col-md-6">
                                 <x-slot:input>
                                     <p class="form-control-static"> {!! $asset->defaultLoc->present()->formattedNameLink() !!}</p>
                                 </x-slot:input>
@@ -146,14 +146,15 @@
                              different location or clearing via the select2 X
                              button. --}}
                     <x-input.location-select
-                        :label="trans('general.location')"
+                        :label="'Thu hồi về'"
                         name="location_id"
                         :selected="old('location_id', $asset->rtd_location_id)"
                         :company_id="$asset->company_id"
+                        :helpText="'Nơi thiết bị về sau khi thu hồi. Mặc định là vị trí mặc định của thiết bị; chọn nơi khác nếu cần, hoặc bấm dấu X để bỏ trống.'"
                     />
 
                         <x-input.location-select
-                            :label="trans('admin/hardware/form.default_location')"
+                            :label="'Vị trí mặc định'"
                             name="rtd_location_id"
                             :selected="old('rtd_location_id', $asset->rtd_location_id)"
                         :company_id="$asset->company_id"
