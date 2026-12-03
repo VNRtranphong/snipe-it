@@ -21,7 +21,6 @@ class TransferReportsController extends Controller
 {
     public function __construct(private TransferReportService $transfers)
     {
-        parent::__construct();
     }
 
     public function index(Request $request): View

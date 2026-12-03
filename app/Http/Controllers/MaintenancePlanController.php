@@ -25,7 +25,6 @@ class MaintenancePlanController extends Controller
 {
     public function __construct(private MaintenancePlanService $plan)
     {
-        parent::__construct();
     }
 
     public function index(Request $request): View
