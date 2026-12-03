@@ -23,6 +23,13 @@ class Kernel extends ConsoleKernel
         }
         $schedule->command('snipeit:backup')->weekly();
         $schedule->command('backup:clean')->daily();
+
+        // Sao lưu riêng thư mục maintenances (báo cáo dịch vụ, hình ảnh sự cố) —
+        // gói chiếm dung lượng lớn nhất, tách khỏi backup chính cho nhẹ. Lệch giờ
+        // một chút so với snipeit:backup để không chạy đè nhau.
+        $schedule->command('snipeit:backup-maintenances')
+            ->weeklyOn(0, '01:30')
+            ->withoutOverlapping();
         $schedule->command('auth:clear-resets')->everyFifteenMinutes();
         $schedule->command('saml:clear_expired_nonces')->weekly();
         
