@@ -3,12 +3,16 @@
 namespace Tests\Unit\MaintenanceForms;
 
 use App\Services\MaintenanceForms\MaintenanceBackupService;
-use Tests\TestCase;
+use PHPUnit\Framework\TestCase;
 
 /**
  * Safety rules behind the maintenance backup/restore: which zip entries may be
  * written back (restore must never escape the maintenance folder), which
  * filenames the service will manage and prune, and the size helper.
+ *
+ * These assert pure, static logic with no database or Laravel container, so
+ * the test extends PHPUnit's TestCase directly and runs without a
+ * .env.testing file or a test database.
  */
 class MaintenanceBackupServiceTest extends TestCase
 {
