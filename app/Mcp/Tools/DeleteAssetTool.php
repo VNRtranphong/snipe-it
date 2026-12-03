@@ -3,7 +3,6 @@
 namespace App\Mcp\Tools;
 
 use App\Enums\McpScope;
-use App\Events\CheckoutableCheckedIn;
 use App\Mcp\Traits\ResolvesForeignKeyByName;
 use App\Mcp\Traits\SnipeMcpTool;
 use App\Models\Asset;
@@ -16,6 +15,7 @@ use App\Models\Supplier;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -68,6 +68,11 @@ class DeleteAssetTool extends Tool
     {
         if ($denied = $this->scopeDenied(McpScope::Delete)) {
             return $denied;
+        }
+
+        // See DeleteAccessoryTool for rationale on gating the preview.
+        if (! Gate::allows('index', Asset::class) && ! Gate::allows('delete', Asset::class)) {
+            return Response::make(Response::error(trans('mcp.unauthorized')));
         }
 
         try {
@@ -385,11 +390,7 @@ class DeleteAssetTool extends Tool
             return;
         }
 
-        $target = $asset->assignedTo;
-        $originalValues = $asset->getRawOriginal();
-        $note = $reason ?: 'Checked in on delete';
-        event(new CheckoutableCheckedIn($asset, $target, auth()->user(), $note, date('Y-m-d H:i:s'), $originalValues));
-        DB::table('assets')->where('id', $asset->id)->update(['assigned_to' => null]);
+        $asset->checkIn(auth()->user(), $reason ?: 'Checked in on delete');
     }
 
     public function schema(JsonSchema $schema): array

@@ -9,11 +9,14 @@ use App\Models\Asset;
 use App\Models\CompanyableScope;
 use App\Models\Contracts\CompanyableChild;
 use App\Models\Contracts\HasCustomFields;
+use App\Models\Group;
 use App\Models\License;
 use App\Models\LicenseSeat;
 use App\Models\Location;
 use App\Models\Maintenance;
 use App\Models\OrderItem;
+use App\Models\SCIMGroup;
+use App\Models\SCIMUser;
 use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\AuditNotification;
@@ -43,11 +46,43 @@ trait Loggable
 
     protected ?OrderItem $order_item = null;
 
+    /**
+     * Per-request memoization slot for historyCount(). Declared on the
+     * trait so Eloquent's attribute-magic path does not intercept
+     * reads/writes to it as a dynamic attribute.
+     */
+    protected ?int $cachedHistoryCount = null;
+
     public function setOrderItem(?OrderItem $order_item): self
     {
         $this->order_item = $order_item;
 
         return $this;
+    }
+
+    /**
+     * Canonical class name for an `action_logs.item_type` /
+     * `action_logs.target_type` column. `SCIMUser` and `SCIMGroup`
+     * are subclasses of `User` and `Group` that share the same
+     * table and exist only to route SCIM library stuff. Logging
+     * them as their SCIM subclass names leaves `action_logs` rows
+     * the frontend cannot link and potentally missing data when
+     * filtered by target_type User, etc. Normalize these so the stored
+     * type is always the correct canonical model.
+     */
+    protected static function normalizeLoggableClass(mixed $modelOrClass): string
+    {
+        if ($modelOrClass === null) {
+            return '';
+        }
+
+        $class = is_object($modelOrClass) ? $modelOrClass::class : (string) $modelOrClass;
+
+        return match ($class) {
+            SCIMUser::class => User::class,
+            SCIMGroup::class => Group::class,
+            default => $class,
+        };
     }
 
     public static function bootLoggable(): void
@@ -134,7 +169,7 @@ trait Loggable
     protected function makeLifecycleLog(array $changed): Actionlog
     {
         $logAction = new Actionlog;
-        $logAction->item_type = $this::class;
+        $logAction->item_type = self::normalizeLoggableClass($this);
         $logAction->item_id = $this->id;
         $logAction->action_date = date('Y-m-d H:i:s');
         $logAction->created_at = now();
@@ -331,6 +366,55 @@ trait Loggable
             });
     }
 
+    /**
+     * Recent history entries for the Timeline blade component, with the
+     * morph relations eager-loaded so rendering does not N+1 on the
+     * item / target / asset-model lookups each presenter triggers.
+     */
+    public function recentHistory(int $limit = 8)
+    {
+        return $this->history()
+            ->with([
+                'item' => function ($morphTo) {
+                    $morphTo->morphWith([
+                        Asset::class => ['model'],
+                        Maintenance::class => ['asset.model'],
+                    ]);
+                },
+                'target' => function ($morphTo) {
+                    $morphTo->morphWith([
+                        Asset::class => ['model'],
+                    ]);
+                },
+            ])
+            ->latest()
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * Total history-entry count, memoized per model instance so the
+     * tab badge, the timeline's "+N more" footer, and anything else
+     * that asks for this count share one SQL query per request.
+     */
+    public function historyCount(): int
+    {
+        if (! isset($this->cachedHistoryCount)) {
+            $this->cachedHistoryCount = $this->history()->count();
+        }
+
+        return $this->cachedHistoryCount;
+    }
+
+    /**
+     * How many history entries exist beyond the timeline's visible
+     * `$limit` window, for the "+N more" footer link.
+     */
+    public function additionalHistoryCount(int $limit): int
+    {
+        return max(0, $this->historyCount() - $limit);
+    }
+
     public function getHistory(Request $request)
     {
         $allowed_columns = [
@@ -437,7 +521,7 @@ trait Loggable
             throw new MissingLogTarget('That target seems invalid (no target ID available).');
         }
 
-        $log->target_type = get_class($target);
+        $log->target_type = self::normalizeLoggableClass($target);
         $log->target_id = $target->id;
 
         // Figure out what the target is
@@ -496,7 +580,7 @@ trait Loggable
             $log->item_type = License::class;
             $log->item_id = $this->license_id;
         } else {
-            $log->item_type = static::class;
+            $log->item_type = self::normalizeLoggableClass($this);
             $log->item_id = $this->id;
         }
 
@@ -548,7 +632,7 @@ trait Loggable
         $fields_array = [];
 
         if ($target != null) {
-            $log->target_type = get_class($target);
+            $log->target_type = self::normalizeLoggableClass($target);
             $log->target_id = $target->id;
 
         }
@@ -557,7 +641,7 @@ trait Loggable
             $log->item_type = License::class;
             $log->item_id = $this->license_id;
         } else {
-            $log->item_type = static::class;
+            $log->item_type = self::normalizeLoggableClass($this);
             $log->item_id = $this->id;
 
             if ($this instanceof HasCustomFields) {
@@ -695,7 +779,7 @@ trait Loggable
             $log->item_type = License::class;
             $log->item_id = $this->license_id;
         } else {
-            $log->item_type = static::class;
+            $log->item_type = self::normalizeLoggableClass($this);
             $log->item_id = $this->id;
         }
         $log->location_id = ($location_id) ? $location_id : null;
@@ -788,7 +872,7 @@ trait Loggable
             $log->item_type = License::class;
             $log->item_id = $this->license_id;
         } else {
-            $log->item_type = static::class;
+            $log->item_type = self::normalizeLoggableClass($this);
             $log->item_id = $this->id;
         }
         $log->created_by = auth()->id();

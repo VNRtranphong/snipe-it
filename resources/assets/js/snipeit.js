@@ -409,14 +409,24 @@ $(function () {
                 options.minimumResultsForSearch = minResults === 'Infinity' ? Infinity : minResults;
             }
             // Any select2 that lives inside a Bootstrap 3 modal has to be
-            // initialized with dropdownParent set to the modal, or the
-            // search input gets appended to <body> where Bootstrap 3's
-            // modal enforceFocus handler steals focus away from it. See
-            // the same fix on initLivewireSelect2 below for the full
-            // failure-mode explanation.
+            // initialized with dropdownParent set to an element INSIDE the
+            // modal, or the search input gets appended to <body> where
+            // Bootstrap 3's modal enforceFocus handler steals focus away
+            // from it. See the same fix on initLivewireSelect2 below for
+            // the full failure-mode explanation.
+            //
+            // Prefer .modal-content over the outer .modal element. In BS3
+            // the modal itself has overflow-y: auto and .modal-dialog
+            // scrolls inside it; attaching the dropdown to .modal parks
+            // it at absolute coords in the modal's coordinate space, so
+            // once the user scrolls the dialog the dropdown visually
+            // detaches from its button. .modal-content lives inside
+            // .modal-dialog, so it scrolls with the content and the
+            // dropdown stays glued to the button (#20125).
             var $modal = $obj.closest('.modal');
             if ($modal.length) {
-                options.dropdownParent = $modal;
+                var $modalContent = $modal.find('.modal-content').first();
+                options.dropdownParent = $modalContent.length ? $modalContent : $modal;
             }
             $obj.select2(options);
         });
@@ -430,7 +440,12 @@ $(function () {
         // Same modal-detection as the plain select2 init above: scope the
         // dropdown panel to any enclosing Bootstrap 3 modal so its search
         // input doesn't get its focus stolen by the modal's enforceFocus.
+        // Prefer .modal-content so the dropdown scrolls with the dialog
+        // rather than parking at the modal's coordinate-space absolute
+        // position (#20125).
         var $modal = link.closest('.modal');
+        var $modalContent = $modal.find('.modal-content').first();
+        var $ajaxDropdownParent = $modalContent.length ? $modalContent : ($modal.length ? $modal : $(document.body));
 
         link.select2({
 
@@ -440,7 +455,7 @@ $(function () {
              */
             placeholder: '',
             allowClear: true,
-            dropdownParent: $modal.length ? $modal : $(document.body),
+            dropdownParent: $ajaxDropdownParent,
             language: $('meta[name="language"]').attr('content'),
             dir: $('meta[name="language-direction"]').attr('content'),
             
@@ -746,6 +761,11 @@ $(function () {
         var link = $(item);
         var endpoint = link.data('endpoint');
         var $modal = link.closest('.modal');
+        // Prefer .modal-content so the dropdown scrolls with the dialog
+        // instead of parking at the modal's absolute-coord position
+        // (#20125).
+        var $checkboxesModalContent = $modal.find('.modal-content').first();
+        var $checkboxesDropdownParent = $checkboxesModalContent.length ? $checkboxesModalContent : ($modal.length ? $modal : $(document.body));
         var placeholder = link.data('placeholder') || '';
         var countLabel = link.data('count-label') || '{n} selected';
 
@@ -761,7 +781,7 @@ $(function () {
             placeholder: placeholder,
             allowClear: false,
             closeOnSelect: false,
-            dropdownParent: $modal.length ? $modal : $(document.body),
+            dropdownParent: $checkboxesDropdownParent,
             language: $('meta[name="language"]').attr('content'),
             dir: $('meta[name="language-direction"]').attr('content'),
             templateResult: function (data) {
@@ -1048,20 +1068,50 @@ $(function () {
                 var $clearSearch = $('<button type="button" class="js-select2-checkboxes-search-clear" aria-label="Clear search">&times;</button>');
                 $search.after($clearSearch);
 
+                // Re-resolve the search field each call rather than
+                // capturing it once at select2:open time. On multi-
+                // select pickers the inline .select2-search__field
+                // sits inside a .select2-search--inline wrapper whose
+                // width tracks the typed text, and select2 can
+                // re-render that subtree as text changes. A closure-
+                // captured jQuery reference then points at a detached
+                // input that no longer has select2's live keyup
+                // listener bound, so .val('').trigger('keyup') fires
+                // events into the void and the dropdown never re-
+                // queries. Reading it fresh keeps the handler bound
+                // to whichever node is live right now.
+                function liveSearchField() {
+                    var $live = $dropdown.find('.select2-search__field');
+                    if ($live.length) {
+                        return $live;
+                    }
+                    return link.data('select2').$selection.find('.select2-search__field');
+                }
                 function toggleClearSearch() {
-                    var value = $search.val();
+                    var value = liveSearchField().val();
                     $searchContainer.toggleClass('has-content', typeof value === 'string' && value.length > 0);
                 }
                 toggleClearSearch();
-                $search.on('input', toggleClearSearch);
-                $clearSearch.on('mousedown', function (e) {
-                    // mousedown rather than click so this fires before
-                    // select2's own result-click handling swallows the
-                    // event.
+                // Delegate the input listener on the persistent
+                // container instead of the field itself, so select2
+                // re-renders of the inline search field don't lose
+                // the has-content toggle.
+                $searchContainer.on('input', '.select2-search__field', toggleClearSearch);
+                $clearSearch.on('mousedown click', function (e) {
+                    // mousedown rather than click alone so this fires
+                    // before select2's own result-click handling
+                    // swallows the event (single-select case, where
+                    // the × sits inside the dropdown). Bind click too
+                    // so the subsequent click event is also consumed
+                    // on multi-select pickers where the × lives in
+                    // the selection control and select2's own
+                    // selection-mousedown would otherwise toggle the
+                    // dropdown.
                     e.preventDefault();
                     e.stopPropagation();
-                    $search.val('').trigger('input').trigger('keyup');
-                    $search.focus();
+                    var $live = liveSearchField();
+                    $live.val('').trigger('input').trigger('keyup');
+                    $live.focus();
                 });
             }
 
@@ -1096,7 +1146,19 @@ $(function () {
                     renderBadges();
                     return;
                 }
+                // select2 puts the search field in different places
+                // depending on single- vs multi-select. For multi (which
+                // every advanced-filter widget is) the search input
+                // lives inline in the selection control, NOT in the
+                // dropdown. Reading it from $dropdown alone misses the
+                // typed term and posts search='' to the server, which
+                // then returns every row and makes Select All select
+                // things outside the operator's filter. Mirror the two-
+                // location probe earlier in this handler (lines ~1026).
                 var $search = $dropdown.find('.select2-search__field');
+                if (! $search.length) {
+                    $search = link.data('select2').$selection.find('.select2-search__field');
+                }
                 var searchTerm = $search.val() || '';
                 var payload = {
                     all: 1,
@@ -1375,6 +1437,7 @@ $(function () {
                 $('#assigned_asset').show();
                 $('#assigned_user').hide();
                 $('#assigned_location').hide();
+                $('#location_id_row').show();
                 $('.notification-callout').fadeOut();
 
                 if (resetSelections) {
@@ -1382,10 +1445,13 @@ $(function () {
                     $('[name="assigned_user"]').val('').trigger('change.select2');
                 }
             } else if (assignto_type == 'location') {
+                // Hide the location_id override when the target IS a location.
+                // See hardware/checkout.blade.php for the full rationale.
                 $('#current_assets_box').fadeOut();
                 $('#assigned_asset').hide();
                 $('#assigned_user').hide();
                 $('#assigned_location').show();
+                $('#location_id_row').hide();
                 $('.notification-callout').fadeOut();
 
                 if (resetSelections) {
@@ -1396,6 +1462,7 @@ $(function () {
                 $('#assigned_asset').hide();
                 $('#assigned_user').show();
                 $('#assigned_location').hide();
+                $('#location_id_row').show();
                 if (userid) {
                     $('#current_assets_box').fadeIn();
                 }
@@ -2279,7 +2346,11 @@ function initLivewireSelect2($scope) {
         var opts = {};
         var $modal = $el.closest('.modal');
         if ($modal.length) {
-            opts.dropdownParent = $modal;
+            // Prefer .modal-content so the dropdown scrolls with the
+            // dialog body. See the same note on the plain .select2
+            // init above and GH #20125.
+            var $modalContent = $modal.find('.modal-content').first();
+            opts.dropdownParent = $modalContent.length ? $modalContent : $modal;
         }
         $el.select2(opts);
     });

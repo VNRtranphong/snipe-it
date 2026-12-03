@@ -87,6 +87,12 @@ class UpdateConsumableTool extends Tool
         }
 
         $consumable->fill(array_merge($input, $validated));
+        // Only re-scope company when the caller actually tried to
+        // change it, so an unrelated update doesn't move the
+        // consumable to the floater.
+        if (array_key_exists('company_id', $input)) {
+            $consumable->company_id = Company::getIdForCurrentUser($input['company_id']);
+        }
 
         if ($consumable->save()) {
             return $this->structuredResponse(
@@ -138,6 +144,7 @@ class UpdateConsumableTool extends Tool
             'min_amt' => $schema->number()->description('Minimum quantity alert threshold'),
             'requestable' => $schema->boolean()->description('Whether users can request this consumable. Mutually exclusive with archived.'),
             'archived' => $schema->boolean()->description('Set true to archive, false to unarchive. Archived consumables cannot be checked out and are hidden from the default list. Cannot be archived while outstanding distributions remain.'),
+            'auto_consume_on_checkout' => $schema->boolean()->description('When true, every checkout of this consumable is immediately stamped consumed. Use for items that leave the shelf used up (toner, cleaning supplies). Leave false to track outstanding distributions.'),
             'notes' => $schema->string()->description('Notes'),
         ];
     }

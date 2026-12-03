@@ -175,7 +175,7 @@ class AssetsController extends Controller
                 'custom_fieldset',
                 'model.depreciation',
                 'supplier',
-                'externalSource',
+                'externalSources',
             ) // it might be tempting to add 'assetlog' here, but don't. It blows up update-heavy users.
             ->withCount([
                 'licenses as licenses_count',
@@ -782,7 +782,7 @@ class AssetsController extends Controller
             $assets = $assets->AssignedSearch($request->input('search'));
         }
 
-        $assets = $assets->paginate(50);
+        $assets = Helper::paginateBuilderOrAll($assets);
 
         // Loop through and set some custom properties for the transformer to use.
         // This lets us have more flexibility in special cases like assets, where
@@ -1271,14 +1271,7 @@ class AssetsController extends Controller
             $this->authorize('delete', $asset);
 
             if ($asset->assignedTo) {
-
-                $target = $asset->assignedTo;
-                $checkin_at = date('Y-m-d H:i:s');
-                $originalValues = $asset->getRawOriginal();
-                event(new CheckoutableCheckedIn($asset, $target, auth()->user(), 'Checkin on delete', $checkin_at, $originalValues));
-                DB::table('assets')
-                    ->where('id', $asset->id)
-                    ->update(['assigned_to' => null]);
+                $asset->checkIn(auth()->user(), 'Checkin on delete');
             }
 
             $asset->delete();
@@ -1302,7 +1295,7 @@ class AssetsController extends Controller
     {
 
         if ($asset = Asset::withTrashed()->find($assetId)) {
-            $this->authorize('delete', $asset);
+            $this->authorize('restore', $asset);
 
             if ($asset->deleted_at == '') {
                 return response()->json(Helper::formatStandardApiResponse('error', trans('general.not_deleted', ['item_type' => trans('general.asset')])), 200);

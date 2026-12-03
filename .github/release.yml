@@ -25,9 +25,15 @@ changelog:
     - title: ⚠️ Breaking Changes
       labels:
         - breaking-change
+    - title: 🏎💨️ Speed, Memory, and Performance
+      labels:
+        - performance
     - title: 💖 UX/UI Improvements
       labels:
-        - ux-ui  
+        - ux-ui
+    - title: 🌍️ Translations
+      labels:
+        - translations
     - title: 🖨️ Label Printing
       labels:
         - labels 

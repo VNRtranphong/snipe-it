@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ActionSource;
 use App\Models\Actionlog;
 use App\Rules\ExternalUrl;
 use App\SyncAdapters\PushableSyncAdapter;
@@ -190,6 +191,12 @@ class SyncAdapterController extends Controller
             abort(404);
         }
 
+        // Canonicalize the submitted URL before validation
+        $urlField = $instance->slug . '_url';
+        if ($request->filled($urlField)) {
+            $request->merge([$urlField => rtrim(trim((string) $request->input($urlField)), '/')]);
+        }
+
         // Adapter declares its own validation (ExternalUrl on the URL
         // field blocks loopback / RFC-1918 / metadata targets so the
         // sync path can't be abused as an SSRF or port-scan primitive).
@@ -207,7 +214,8 @@ class SyncAdapterController extends Controller
                     \Illuminate\Validation\Rule::unique('sync_adapter_instances', 'label')->ignore($instance->id),
                 ],
                 'company_id' => ['nullable', 'integer', 'exists:companies,id'],
-            ]
+            ],
+            $adapter->validationMessages(),
         );
 
         // "active" checkbox lives on the shared partial with a slug-
@@ -306,7 +314,7 @@ class SyncAdapterController extends Controller
             $seenExternalIds = [];
             $this->captureSyncRunLog($instance->slug, 'pull', function () use ($adapter, $instance, $dryRun, $limit, &$seen, &$skipped, &$errors, &$abortedRedirect, &$seenExternalIds) {
                 try {
-                    Actionlog::withActionSource('sync:'.$instance->slug, function () use ($adapter, $instance, $dryRun, $limit, &$seen, &$skipped, &$errors, &$seenExternalIds) {
+                    Actionlog::withActionSource(ActionSource::syncAdapter($instance->slug), function () use ($adapter, $instance, $dryRun, $limit, &$seen, &$skipped, &$errors, &$seenExternalIds) {
                         foreach ($adapter->pull() as $record) {
                             if ($limit !== null && ($seen + $skipped + $errors) >= $limit) {
                                 Log::channel('sync-adapters')->info($instance->slug.' sync: limit '.$limit.' reached, stopping early');
@@ -355,7 +363,7 @@ class SyncAdapterController extends Controller
                                 Log::channel('sync-adapters')->warning($instance->slug.' sync: failed to upsert host '.$record->sourceId.': '.$e->getMessage());
                             }
                         }
-                    });
+                    }, userAgent: ActionSource::syncAdapterUserAgent($instance->slug));
                 } catch (\Throwable $e) {
                     Log::channel('sync-adapters')->warning(
                         $instance->slug.' sync aborted: '.SyncErrorFormatter::summary($e),

@@ -32,7 +32,7 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping();
         $schedule->command('auth:clear-resets')->everyFifteenMinutes();
         $schedule->command('saml:clear_expired_nonces')->weekly();
-        
+
         $schedule->command('snipeit:pull-inventory')
             ->daily()
             ->withoutOverlapping();
@@ -44,6 +44,11 @@ class Kernel extends ConsoleKernel
             ->dailyAt('03:00')
             ->withoutOverlapping();
 
+        // Deletes pending / rejected MCP OAuth clients older than 30
+        // days
+        $schedule->command('snipeit:prune-pending-oauth-clients')
+            ->dailyAt('03:15')
+            ->withoutOverlapping();
         // Gán rạp cho các sự cố/bảo trì theo lịch sử điều chuyển, chạy nền.
         $schedule->command('incident:resolve-sites')
             ->dailyAt('02:30')

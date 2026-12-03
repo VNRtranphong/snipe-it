@@ -717,6 +717,10 @@ class UsersController extends Controller
                 $user->activated = $request->input('activated');
             }
 
+            if ($request->has('ldap_import')) {
+                $user->ldap_import = $request->input('ldap_import');
+            }
+
             if ($request->has('permissions')) {
                 // This is going to update the whole thing, not just what was passed.
                 $user->permissions = json_encode(PreserveUnauthorizedPrivilegedPermissionsAction::run(
@@ -971,7 +975,11 @@ class UsersController extends Controller
         $offset = ($request->input('offset') > $total) ? $total : app('api_offset_value');
         $limit = app('api_limit_value');
 
-        $sortColumn = $request->input('sort') === 'name'
+        // Bootstrap-table sends the column's `field` value as `sort`.
+        // The accessory-name column uses field='accessory' because the
+        // transformer emits a nested {id, name} object for the link
+        // formatter, so the match string here is 'accessory', not 'name'.
+        $sortColumn = $request->input('sort') === 'accessory'
             ? 'accessories.name'
             : 'accessories_checkout.created_at';
         $order = $request->input('order') === 'asc' ? 'asc' : 'desc';
@@ -1089,11 +1097,15 @@ class UsersController extends Controller
      */
     public function restore($userId): JsonResponse
     {
-        $this->authorize('delete', User::class);
+        $this->authorize('restore', User::class);
 
         if ($user = User::withTrashed()->find($userId)) {
 
-            $this->authorize('delete', $user);
+            $this->authorize('restore', $user);
+
+            if (! auth()->user()->can('canEditAuthFields', $user) || ! auth()->user()->can('editableOnDemo')) {
+                return response()->json(Helper::formatStandardApiResponse('error', null, trans('general.unauthorized')), 403);
+            }
 
             if ($user->deleted_at == '') {
                 return response()->json(Helper::formatStandardApiResponse('error', trans('general.not_deleted', ['item_type' => trans('general.user')])), 200);

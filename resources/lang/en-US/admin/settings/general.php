@@ -92,6 +92,7 @@ return [
     'link_light_color_help' => 'Select a color that will provide enough contrast for people that use Snipe-IT in light mode.',
     'info' => 'These settings let you customize certain aspects of your installation.',
     'label_logo_size' => 'Square logos look best - will be displayed in the top right of each asset label. ',
+    'label_template_orphaned' => 'The previously selected label template no longer exists. Your label settings have been saved using the <code>Default Label</code> template instead.',
     'laravel' => 'Laravel Version',
     'ldap' => 'LDAP',
     'ldap_wizard' => [
@@ -451,7 +452,7 @@ return [
     'oauth_client_type_password_grant' => 'Password Grant Client',
     'oauth_associated_token_count' => 'Token Count',
     'oauth_callback_url' => 'Your application authorization callback URL.',
-    'oauth_personal_access_tokens' => 'User API Tokens (Personal Access Tokens)',
+    'oauth_personal_access_tokens' => 'Personal Access Tokens',
     'oauth_personal_access_tokens_none' => 'No personal access tokens found.',
     'oauth_client' => 'Client',
     'oauth_deleted_user' => 'Deleted user (ID: :id)',
@@ -462,6 +463,17 @@ return [
     'oauth_unrevoke' => 'Unrevoke',
     'create_client' => 'Create Client',
     'no_scopes' => 'No scopes',
+    'oauth_client_intent_label' => 'What are you setting up?',
+    'oauth_client_intent_mcp' => 'MCP integration',
+    'oauth_client_intent_mcp_help' => 'Server-side external app that drives OAuth itself (Microsoft Copilot Studio, n8n, hosted MCP connectors). Creates a confidential client with a secret the external app sends when exchanging authorization codes for tokens.',
+    'oauth_client_intent_mobile' => 'Mobile or single-page app',
+    'oauth_client_intent_mobile_help' => 'App that cannot keep a secret because anyone can decompile or inspect it (iOS, Android, in-browser SPA). Creates a public client with no secret. The app uses PKCE at authorize time to protect the code exchange.',
+    'oauth_client_id' => 'Client ID',
+    'oauth_client_secret' => 'Client Secret',
+    'oauth_client_secret_reveal_once' => 'This secret will not be shown again. Copy it now and store it where you plan to use it.',
+    'oauth_client_created_heading' => 'Client created',
+    'oauth_client_created_help' => 'Configure the external application with the values below. The client secret is only shown once.',
+    'oauth_client_created_acknowledge' => "I've saved the secret",
     'asset_tag_title' => 'Update Asset Tag Settings',
     'barcode_title' => 'Update Barcode Settings',
     'barcodes' => 'Barcodes',
@@ -628,6 +640,8 @@ return [
     ],
 
     'legends' => [
+        'api_user_agent_filtering' => 'User-Agent Filtering',
+        'oauth_trusted_lists' => 'OAuth Trusted Redirect Allow-list',
         'notes' => 'Notes Preferences',
         'colors' => 'Colors & Skins',
         'dashboard' => 'Login & Dashboard Preferences',
@@ -662,7 +676,7 @@ return [
         'purge' => 'permanently delete',
         'security' => 'password, passwords, requirements, two factor, two-factor, common passwords, remote login, logout, authentication',
         'notifications' => 'alerts, email, notifications, audit, threshold, email alerts, cc',
-        'oauth' => 'oauth, oath, api, personal access keys, tokens',
+        'oauth' => 'oauth, oath, api, personal access keys, pat, tokens, mcp, api keys',
     ],
 
 ];

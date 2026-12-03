@@ -22,6 +22,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class LicensesController extends Controller
 {
@@ -264,7 +265,9 @@ class LicensesController extends Controller
 
         $license = License::findOrFail($id);
         $license->fill($request->all());
-        $license->company_id = Company::getIdForCurrentUser($request->input('company_id'));
+        if ($request->has('company_id')) {
+            $license->company_id = Company::getIdForCurrentUser($request->input('company_id'));
+        }
 
         if ($license->save()) {
             return response()->json(Helper::formatStandardApiResponse('success', $license, trans('admin/licenses/message.update.success')));
@@ -322,7 +325,7 @@ class LicensesController extends Controller
 
         $validated = $this->validate($request, [
             'seat_id' => 'sometimes|integer|nullable',
-            'target_type' => 'required|in:user,asset',
+            'target_type' => ['required', Rule::in(array_map([Helper::class, 'shortTypeName'], License::allowedCheckoutTargetTypes()))],
             'assigned_to' => 'required_if:target_type,user|integer|nullable',
             'asset_id' => 'required_if:target_type,asset|integer|nullable',
             'notes' => 'sometimes|string|nullable',

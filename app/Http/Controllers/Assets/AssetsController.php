@@ -52,7 +52,6 @@ class AssetsController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        parent::__construct();
     }
 
     /**
@@ -216,10 +215,10 @@ class AssetsController extends Controller
 
                     $source_image = $cloned->image;
                     if ($source_image) {
-                        $new_image_name = 'clone-' . date('U') . '-' . $source_image;
+                        $new_image_name = 'clone-'.date('U').'-'.$source_image;
                         Storage::disk('public')->copy(
-                            FileStorage::Assets->publicPath() . $source_image,
-                            FileStorage::Assets->publicPath() . $new_image_name,
+                            FileStorage::Assets->publicPath().$source_image,
+                            FileStorage::Assets->publicPath().$new_image_name,
                         );
                         $asset->image = $new_image_name;
                     }
@@ -360,8 +359,8 @@ class AssetsController extends Controller
         $this->authorize('view', $asset);
         $settings = Setting::getSettings();
 
-        // Eager-load the sync-adapter side row
-        $asset->loadMissing('externalSource');
+        // Eager-load the sync-adapter side rows for the merged display accessor.
+        $asset->loadMissing('externalSources');
 
         $audit_log = Actionlog::where('action_type', '=', 'audit')
             ->where('item_id', '=', $asset->id)
@@ -560,14 +559,7 @@ class AssetsController extends Controller
     {
         $this->authorize('delete', $asset);
         if ($asset->assignedTo) {
-
-            $target = $asset->assignedTo;
-            $checkin_at = date('Y-m-d H:i:s');
-            $originalValues = $asset->getRawOriginal();
-            event(new CheckoutableCheckedIn($asset, $target, auth()->user(), 'Checkin on delete', $checkin_at, $originalValues));
-            DB::table('assets')
-                ->where('id', $asset->id)
-                ->update(['assigned_to' => null, 'assigned_type' => null]);
+            $asset->checkIn(auth()->user(), 'Checkin on delete');
         }
 
         // Note: the image file is deliberately preserved across this
@@ -751,8 +743,6 @@ class AssetsController extends Controller
      * @author [A. Gianotto] [<snipe@snipe.net>]
      *
      * @since [v1.0]
-     *
-     * @return View
      */
     public function getClone(Asset $asset): View
     {
@@ -792,7 +782,7 @@ class AssetsController extends Controller
     public function getRestore($assetId = null)
     {
         if ($asset = Asset::withTrashed()->find($assetId)) {
-            $this->authorize('delete', $asset);
+            $this->authorize('restore', $asset);
 
             if ($asset->deleted_at == '') {
                 return redirect()->back()->with('error', trans('general.not_deleted', ['item_type' => trans('general.asset')]));
@@ -819,7 +809,7 @@ class AssetsController extends Controller
     {
         $this->authorize('audit', Asset::class);
         $settings = Setting::getSettings();
-        $dt = Carbon::now()->addMonths($settings->audit_interval)->toDateString();
+        $dt = Carbon::now()->addMonths((int) $settings->audit_interval)->toDateString();
 
         return view('hardware/quickscan')->with('next_audit_date', $dt);
     }
@@ -1026,6 +1016,7 @@ class AssetsController extends Controller
         return redirect()->route('requests.index')
             ->with('success', trans('admin/hardware/message.requests.canceled'));
     }
+
     /** @return array{selected_model: ?AssetModel, fieldset: ?CustomFieldset, defaultValues: array<string, mixed>} */
     protected function customFieldFormData(mixed $modelId): array
     {
@@ -1039,5 +1030,4 @@ class AssetsController extends Controller
             'defaultValues' => CustomFieldDefault::valuesFor($model),
         ];
     }
-
 }

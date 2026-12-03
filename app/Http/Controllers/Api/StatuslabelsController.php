@@ -11,6 +11,7 @@ use App\Http\Transformers\PieChartTransformer;
 use App\Http\Transformers\SelectlistTransformer;
 use App\Http\Transformers\StatuslabelsTransformer;
 use App\Models\Asset;
+use App\Models\CompanyableScope;
 use App\Models\Setting;
 use App\Models\Statuslabel;
 use App\Rules\CssColor;
@@ -207,8 +208,8 @@ class StatuslabelsController extends Controller
         $statuslabel = Statuslabel::findOrFail($id);
         $this->authorize('delete', $statuslabel);
 
-        // Check that there are no assets associated
-        if ($statuslabel->assets()->count() == 0) {
+        // Check that there are no assets associated across any company under FMCS
+        if ($statuslabel->assets()->withoutGlobalScope(CompanyableScope::class)->count() == 0) {
             $statuslabel->delete();
 
             return response()->json(Helper::formatStandardApiResponse('success', null, trans('admin/statuslabels/message.delete.success')));
@@ -370,13 +371,13 @@ class StatuslabelsController extends Controller
             $statuslabels = $statuslabels->where('archived', '=', '1');
         }
 
-        $statuslabels = $statuslabels->orderBy('name', 'ASC')->paginate(50);
+        $statuslabels = Helper::paginateBuilderOrAll($statuslabels->orderBy('name', 'ASC'));
 
         // Loop through and set some custom properties for the transformer to use.
         // This lets us have more flexibility in special cases like assets, where
         // they may not have a ->name value but we want to display something anyway
         foreach ($statuslabels as $statuslabel) {
-            $statuslabels->use_text = $statuslabel->name;
+            $statuslabel->use_text = $statuslabel->name;
         }
 
         return (new SelectlistTransformer)->transformSelectlist($statuslabels);
