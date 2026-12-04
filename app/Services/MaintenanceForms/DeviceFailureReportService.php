@@ -19,6 +19,12 @@ use Illuminate\Support\Facades\DB;
 class DeviceFailureReportService
 {
     /**
+     * At or above this many incidents, a device is flagged as a replacement
+     * candidate (highlighted red on screen and in the export).
+     */
+    public const REPEAT_THRESHOLD = 3;
+
+    /**
      * Devices ranked by number of incidents in the period.
      *
      * @return list<array{asset_id:int,asset_tag:?string,asset_name:?string,model_name:?string,site_name:?string,incident_count:int,last_incident:?string,avg_repair_days:?float}>
@@ -69,6 +75,67 @@ class DeviceFailureReportService
             ->get()
             ->map(fn ($row): array => (array) $row)
             ->all();
+    }
+
+    /**
+     * Build an .xlsx of both reports (two sheets) and return the saved path.
+     */
+    public function export(Carbon $from, Carbon $to, string $path): string
+    {
+        $assetRows = [];
+        $assetStyles = [];
+        foreach ($this->byAsset($from, $to, 1000) as $i => $r) {
+            $assetRows[] = [
+                $i + 1,
+                $r['asset_tag'] ?: ('#'.$r['asset_id']),
+                $r['asset_name'] ?: '',
+                $r['model_name'] ?: '',
+                $r['site_name'] ?: '',
+                (int) $r['incident_count'],
+                $r['last_incident'] ? Carbon::parse($r['last_incident'])->format('d/m/Y') : '',
+                $r['avg_repair_days'] !== null ? $r['avg_repair_days'] : '',
+            ];
+            if ((int) $r['incident_count'] >= self::REPEAT_THRESHOLD) {
+                $assetStyles[$i] = 'red';
+            }
+        }
+
+        $modelRows = [];
+        foreach ($this->byModel($from, $to, 500) as $i => $r) {
+            $modelRows[] = [
+                $i + 1,
+                $r['model_name'] ?: '',
+                (int) $r['incident_count'],
+                (int) $r['device_count'],
+            ];
+        }
+
+        $period = $from->format('d/m/Y').' - '.$to->format('d/m/Y');
+
+        $w = new SimpleXlsxWriter;
+        $w->addSheet(
+            'Theo thiết bị',
+            ['STT', 'Mã TS', 'Tên thiết bị', 'Model', 'Rạp', 'Số sự cố', 'Lần gần nhất', 'TB sửa (ngày)'],
+            $assetRows,
+            [
+                'title' => 'THIẾT BỊ HAY HỎNG',
+                'subtitle' => 'Kỳ '.$period.'  |  Tô đỏ: ≥ '.self::REPEAT_THRESHOLD.' sự cố  |  Xuất lúc '.date('d/m/Y H:i'),
+                'widths' => [5, 16, 28, 20, 20, 10, 14, 14],
+                'rowStyles' => $assetStyles,
+            ]
+        );
+        $w->addSheet(
+            'Theo model',
+            ['STT', 'Model', 'Số sự cố', 'Số thiết bị'],
+            $modelRows,
+            [
+                'title' => 'THEO MODEL',
+                'subtitle' => 'Kỳ '.$period,
+                'widths' => [5, 30, 12, 12],
+            ]
+        );
+
+        return $w->save($path);
     }
 
     /**

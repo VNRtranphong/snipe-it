@@ -316,6 +316,14 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
         ->breadcrumbs(fn (Trail $trail) => $trail
             ->push('Báo cáo sự cố', route('incident-reports.index'))
             ->push('Thiết bị hay hỏng', route('incident-reports.device-failures')));
+    Route::get('device-failures/export', [IncidentReportsController::class, 'deviceFailuresExport'])
+        ->name('incident-reports.device-failures.export');
+    Route::get('device-timeline/{asset}', [IncidentReportsController::class, 'deviceTimeline'])
+        ->where('asset', '[0-9]+')
+        ->name('incident-reports.device-timeline')
+        ->breadcrumbs(fn (Trail $trail, $asset) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Vòng đời thiết bị', route('incident-reports.device-timeline', $asset)));
     Route::get('maintenance-backups', [IncidentReportsController::class, 'maintenanceBackups'])
         ->name('incident-reports.maintenance-backups')
         ->breadcrumbs(fn (Trail $trail) => $trail

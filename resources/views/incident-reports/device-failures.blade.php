@@ -28,6 +28,9 @@
                     <button type="submit" class="btn btn-primary btn-sm" style="margin-left:8px">
                         <i class="fas fa-filter" aria-hidden="true"></i> Lọc
                     </button>
+                    <a href="{{ route('incident-reports.device-failures.export', ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')]) }}" class="btn btn-success btn-sm" style="margin-left:4px">
+                        <i class="fas fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                    </a>
                     <a href="{{ route('incident-reports.index') }}" class="btn btn-default btn-sm" style="margin-left:4px">Quay lại</a>
                 </form>
                 <p class="text-muted" style="margin-bottom:0">
@@ -69,6 +72,7 @@
                                         <td>
                                             <a href="{{ route('hardware.show', $r['asset_id']) }}">{{ $r['asset_tag'] ?: ('#'.$r['asset_id']) }}</a>
                                             @if ($r['asset_name'])<span class="text-muted"> — {{ $r['asset_name'] }}</span>@endif
+                                            <a href="{{ route('incident-reports.device-timeline', $r['asset_id']) }}" class="text-muted" title="Xem vòng đời thiết bị" style="margin-left:4px"><i class="fas fa-stream" aria-hidden="true"></i></a>
                                         </td>
                                         <td>{{ $r['model_name'] ?: '—' }}</td>
                                         <td>{{ $r['site_name'] ?: '—' }}</td>

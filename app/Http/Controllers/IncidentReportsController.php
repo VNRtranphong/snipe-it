@@ -16,6 +16,7 @@ use App\Services\MaintenanceForms\IncidentSummaryExporter;
 use App\Services\MaintenanceForms\InventoryRepository;
 use App\Services\MaintenanceForms\CertificateReportService;
 use App\Services\MaintenanceForms\DeviceFailureReportService;
+use App\Services\MaintenanceForms\DeviceTimelineService;
 use App\Services\MaintenanceForms\LicenseReportService;
 use App\Services\MaintenanceForms\MaintenanceBackupService;
 use App\Services\MaintenanceForms\WarrantyReportService;
@@ -559,6 +560,49 @@ class IncidentReportsController extends Controller
      */
     public function deviceFailures(Request $request, DeviceFailureReportService $report): View
     {
+        [$from, $to] = $this->deviceFailureRange($request);
+
+        return view('incident-reports.device-failures', [
+            'from' => $from,
+            'to' => $to,
+            'byAsset' => $report->byAsset($from, $to),
+            'byModel' => $report->byModel($from, $to),
+            'threshold' => DeviceFailureReportService::REPEAT_THRESHOLD,
+        ]);
+    }
+
+    /** Timeline vòng đời của một thiết bị (nhập, bàn giao, điều chuyển, sự cố). */
+    public function deviceTimeline(Request $request, int $asset, DeviceTimelineService $timeline): View
+    {
+        $model = Asset::withTrashed()->with('model')->findOrFail($asset);
+
+        return view('incident-reports.device-timeline', [
+            'asset' => $model,
+            'events' => $timeline->timeline($asset),
+        ]);
+    }
+
+    /** Excel: "Thiết bị hay hỏng" (2 sheet: theo thiết bị, theo model). */
+    public function deviceFailuresExport(Request $request, DeviceFailureReportService $report): BinaryFileResponse
+    {
+        [$from, $to] = $this->deviceFailureRange($request);
+
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'device_failures_'.Str::random(16).'.xlsx';
+        $report->export($from, $to, $path);
+
+        return response()
+            ->download($path, 'ThietBiHayHong_'.Carbon::now()->format('d-m-Y').'.xlsx')
+            ->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Resolve the [from, to] date range for the device-failure reports from the
+     * request, defaulting to the last 12 months.
+     *
+     * @return array{0:\Carbon\Carbon,1:\Carbon\Carbon}
+     */
+    private function deviceFailureRange(Request $request): array
+    {
         $request->validate(['from' => 'nullable|date', 'to' => 'nullable|date']);
 
         $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : Carbon::now()->endOfDay();
@@ -567,15 +611,7 @@ class IncidentReportsController extends Controller
             [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
         }
 
-        return view('incident-reports.device-failures', [
-            'from' => $from,
-            'to' => $to,
-            'byAsset' => $report->byAsset($from, $to),
-            'byModel' => $report->byModel($from, $to),
-            // At or above this many incidents, a device is flagged as a
-            // replacement candidate.
-            'threshold' => 3,
-        ]);
+        return [$from, $to];
     }
 
     /** Excel: license cần mua tiếp (per cinema, quantity = rooms). */
