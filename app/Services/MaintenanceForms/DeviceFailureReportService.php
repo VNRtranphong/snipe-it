@@ -29,9 +29,9 @@ class DeviceFailureReportService
      *
      * @return list<array{asset_id:int,asset_tag:?string,asset_name:?string,model_name:?string,site_name:?string,incident_count:int,last_incident:?string,avg_repair_days:?float}>
      */
-    public function byAsset(Carbon $from, Carbon $to, int $limit = 200): array
+    public function byAsset(Carbon $from, Carbon $to, int $limit = 200, ?array $locationIds = null): array
     {
-        return $this->baseQuery($from, $to)
+        return $this->baseQuery($from, $to, $locationIds)
             ->leftJoin('models as mo', 'mo.id', '=', 'a.model_id')
             ->leftJoin('locations as l', 'l.id', '=', 'a.rtd_location_id')
             ->groupBy('m.item_id', 'a.asset_tag', 'a.name', 'mo.name', 'l.name')
@@ -142,13 +142,19 @@ class DeviceFailureReportService
      * Incidents (asset maintenances) that started in the range, joined to their
      * live asset. Shared by both reports.
      */
-    private function baseQuery(Carbon $from, Carbon $to): \Illuminate\Database\Query\Builder
+    private function baseQuery(Carbon $from, Carbon $to, ?array $locationIds = null): \Illuminate\Database\Query\Builder
     {
-        return DB::table('maintenances as m')
+        $query = DB::table('maintenances as m')
             ->join('assets as a', 'a.id', '=', 'm.item_id')
             ->where('m.item_type', Asset::class)
             ->whereNull('m.deleted_at')
             ->whereNull('a.deleted_at')
             ->whereBetween('m.start_date', [$from, $to]);
+
+        if ($locationIds !== null) {
+            $query->whereIn('a.rtd_location_id', $locationIds);
+        }
+
+        return $query;
     }
 }

@@ -15,6 +15,7 @@ use App\Services\MaintenanceForms\IncidentStatsService;
 use App\Services\MaintenanceForms\IncidentSummaryExporter;
 use App\Services\MaintenanceForms\InventoryRepository;
 use App\Services\MaintenanceForms\CertificateReportService;
+use App\Services\MaintenanceForms\CinemaOverviewService;
 use App\Services\MaintenanceForms\DeviceFailureReportService;
 use App\Services\MaintenanceForms\DeviceTimelineService;
 use App\Services\MaintenanceForms\LicenseReportService;
@@ -569,6 +570,30 @@ class IncidentReportsController extends Controller
             'byModel' => $report->byModel($from, $to),
             'threshold' => DeviceFailureReportService::REPEAT_THRESHOLD,
         ]);
+    }
+
+    /** Tổng quan theo rạp: số liệu đầu trang + thiết bị hay hỏng + sự cố gần đây. */
+    public function cinemaOverview(Request $request, CinemaOverviewService $cinema, DeviceFailureReportService $failures): View
+    {
+        $locations = $cinema->locations();
+        $locationId = (int) $request->input('location', (int) (array_key_first($locations) ?? 0));
+
+        $data = [
+            'locations' => $locations,
+            'locationId' => $locationId,
+            'locationName' => $locations[$locationId] ?? null,
+        ];
+
+        if ($locationId > 0 && isset($locations[$locationId])) {
+            $from = Carbon::now()->subYear()->startOfDay();
+            $to = Carbon::now()->endOfDay();
+
+            $data['summary'] = $cinema->summary($locationId);
+            $data['devices'] = $failures->byAsset($from, $to, 100, $cinema->scopeIds($locationId));
+            $data['recent'] = $cinema->recentIncidents($locationId);
+        }
+
+        return view('incident-reports.cinema-overview', $data);
     }
 
     /** Timeline vòng đời của một thiết bị (nhập, bàn giao, điều chuyển, sự cố). */

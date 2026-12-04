@@ -393,6 +393,9 @@
                         <a href="{{ route('incident-reports.device-failures') }}" class="btn btn-sm bg-maroon" title="Thiết bị / model hay hỏng nhất trong kỳ">
                             <i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Thiết bị hay hỏng
                         </a>
+                        <a href="{{ route('incident-reports.cinema-overview') }}" class="btn btn-sm bg-navy" title="Tổng quan theo rạp">
+                            <i class="fas fa-building" aria-hidden="true"></i> Tổng quan theo rạp
+                        </a>
                         @if (! empty($canLock))
                             <a href="{{ route('incident-reports.batch-lock') }}" class="btn btn-sm bg-purple" title="Mở trang chốt biên bản hàng loạt">
                                 <i class="fas fa-lock" aria-hidden="true"></i> Chốt biên bản hàng loạt
