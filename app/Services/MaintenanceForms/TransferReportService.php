@@ -367,6 +367,15 @@ class TransferReportService
                     continue;
                 }
             }
+            // A checkout log records only the destination; treat the asset's
+            // Default Location (home cinema) as where it moved from, so a
+            // checkout within the same cinema is not counted as a transfer.
+            if ($move['from'] === null && $move['kind'] === 'checkout' && $asset?->rtd_location_id) {
+                $move['from'] = (int) $asset->rtd_location_id;
+                if ($move['from'] === $move['to']) {
+                    continue;
+                }
+            }
             $from = self::placeOf($move['from'] ? ($locations[$move['from']] ?? null) : null);
             $to = self::placeOf($move['to'] ? ($locations[$move['to']] ?? null) : null);
             $targetUser = str_ends_with((string) $log->target_type, 'User') ? ($users[(int) $log->target_id] ?? null) : null;
@@ -380,7 +389,9 @@ class TransferReportService
                 'to_user' => $targetUser ? trim($targetUser->first_name.' '.$targetUser->last_name) : '',
                 'by' => ($u = $users[(int) $log->created_by] ?? null) ? trim($u->first_name.' '.$u->last_name) : '',
                 'note' => trim(strip_tags((string) $log->note)),
-                'cross' => $from['site'] === '' || $to['site'] === '' || self::squash($from['site']) !== self::squash($to['site']),
+                // Cross-cinema only when both cinemas are known and differ, so
+                // same-cinema and incomplete moves are not treated as transfers.
+                'cross' => $from['site'] !== '' && $to['site'] !== '' && self::squash($from['site']) !== self::squash($to['site']),
                 'document' => $docOf[(int) $log->id] ?? null,
             ];
             if (! self::passes($row, $f)) {
