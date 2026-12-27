@@ -38,6 +38,14 @@ class BudgetSync extends Command
 
     private const AUTO_NOTE = 'Tự tạo từ budget app';
 
+    /**
+     * Loại hàng được đưa sang Snipe-IT (vật tư không đưa) và tên Category tương ứng.
+     * Tên Category phải khớp kindFromCategory() để chiều ngược lại phân loại đúng.
+     *
+     * @var array<string, string>
+     */
+    private const KIND_CATEGORIES = ['sp' => 'Spare part', 'tb' => 'Thiết bị dự phòng'];
+
     public function handle(BudgetAppClient $budget): int
     {
         if (! $budget->isEnabled()) {
@@ -296,7 +304,7 @@ class BudgetSync extends Command
         $existing = $components->map(fn ($c) => mb_strtolower(trim((string) $c->serial)))->flip()->all();
         $missing = [];
         foreach ($this->indexByCode($parts) as $key => $part) {
-            if (($part['kind'] ?? 'sp') === 'sp' && ! isset($existing[$key]) && (int) floor($part['stock']) >= 1) {
+            if (isset(self::KIND_CATEGORIES[$part['kind'] ?? 'sp']) && ! isset($existing[$key]) && (int) floor($part['stock']) >= 1) {
                 $missing[$key] = $part;
             }
         }
@@ -306,12 +314,15 @@ class BudgetSync extends Command
         }
 
         if ($dry) {
-            $this->line('Sẽ tạo '.count($missing).' Component mới (category "Spare part").');
+            $this->line('Sẽ tạo '.count($missing).' Component mới (Spare part: '.collect($missing)->where('kind', 'sp')->count().', Thiết bị dự phòng: '.collect($missing)->where('kind', 'tb')->count().').');
 
             return false;
         }
 
-        $category = Category::withTrashed()->firstOrCreate(['name' => 'Spare part', 'category_type' => 'component']);
+        $categories = [];
+        foreach (self::KIND_CATEGORIES as $kind => $name) {
+            $categories[$kind] = Category::withTrashed()->firstOrCreate(['name' => $name, 'category_type' => 'component']);
+        }
         $creator = Schema::hasColumn('components', 'created_by')
             ? DB::table('users')->where('activated', 1)->orderBy('id')->value('id')
             : null;
@@ -321,7 +332,7 @@ class BudgetSync extends Command
             $component->forceFill([
                 'name' => mb_substr((string) $part['name'], 0, 255),
                 'serial' => $part['part_code'],
-                'category_id' => $category->id,
+                'category_id' => $categories[$part['kind'] ?? 'sp']->id,
                 'qty' => max(0, (int) floor($part['stock'])),
                 'min_amt' => (int) ceil($part['min_qty']),
                 'default_purchase_cost' => $part['price'],
@@ -426,10 +437,24 @@ class BudgetSync extends Command
                     $this->rememberQuantity((int) $component->id, (int) $values['qty']);
                 }
                 if (str_starts_with((string) $component->notes, self::AUTO_NOTE)) {
+                    $this->syncCategory($component, (string) ($part['kind'] ?? 'sp'));
                     $this->syncOrderLedger($component, (int) $values['qty'], (float) $part['price']);
                 }
             }
         }
+    }
+
+    /**
+     * Component tự tạo đổi loại bên app (spare part <-> thiết bị) thì đổi Category theo.
+     */
+    protected function syncCategory(\stdClass $component, string $kind): void
+    {
+        if (! isset(self::KIND_CATEGORIES[$kind]) || $this->kindFromCategory($component->category_name ?? null) === $kind) {
+            return;
+        }
+
+        $category = Category::withTrashed()->firstOrCreate(['name' => self::KIND_CATEGORIES[$kind], 'category_type' => 'component']);
+        DB::table('components')->where('id', $component->id)->update(['category_id' => $category->id]);
     }
 
     /**
@@ -494,7 +519,7 @@ class BudgetSync extends Command
         $snipeQty = 0;
         $rows = [];
         foreach ($byCode as $key => $part) {
-            $isSpare = ($part['kind'] ?? 'sp') === 'sp';
+            $isSpare = isset(self::KIND_CATEGORIES[$part['kind'] ?? 'sp']);
             $stock = (int) floor($part['stock']);
             if ($isSpare && $stock >= 1) {
                 $appQty += $stock;
@@ -511,9 +536,9 @@ class BudgetSync extends Command
         }
 
         $this->table(['Mã kỹ thuật', 'Tên', 'Loại', 'Tồn app', 'Còn lại Snipe-IT'], $rows);
-        $this->line('Spare part còn tồn bên app: '.$appQty.' cái, giá trị '.number_format($appValue).'.');
+        $this->line('Spare part + thiết bị còn tồn bên app: '.$appQty.' cái, giá trị '.number_format($appValue).'.');
         $this->line('Tổng "còn lại" của các Component khớp mã bên Snipe-IT: '.$snipeQty.' cái.');
-        $this->line('Part thiết bị / vật tư và part hết hàng không nằm trong Snipe-IT là do thiết kế.');
+        $this->line('Part vật tư và part hết hàng không nằm trong Snipe-IT là do thiết kế.');
         $withoutCode = collect($parts)->where('has_tech_code', false)->count();
         if ($withoutCode > 0) {
             $this->warn($withoutCode.' part bên app chưa có mã kỹ thuật nên không thể khớp.');
@@ -530,12 +555,12 @@ class BudgetSync extends Command
         $have = $components->map(fn ($c) => mb_strtolower(trim((string) $c->serial)))->flip()->all();
 
         foreach ($fresh as $key => $part) {
-            if (! isset($have[$key]) && ($part['kind'] ?? 'sp') === 'sp' && (int) floor($part['stock']) >= 1) {
+            if (! isset($have[$key]) && isset(self::KIND_CATEGORIES[$part['kind'] ?? 'sp']) && (int) floor($part['stock']) >= 1) {
                 $this->comment('Chưa có Component trong Snipe-IT cho part '.$part['part_code'].' ('.$part['name'].')');
             }
         }
 
-        $missing = collect($parts)->where('has_tech_code', false)->where('kind', 'sp')->count();
+        $missing = collect($parts)->where('has_tech_code', false)->whereIn('kind', array_keys(self::KIND_CATEGORIES))->count();
         if ($missing > 0) {
             $this->comment($missing.' part spare part bên budget app chưa có mã kỹ thuật nên Snipe-IT không khớp được.');
         }
@@ -554,8 +579,8 @@ class BudgetSync extends Command
     protected function pruneEmptyComponents(BudgetAppClient $budget, bool $dry): void
     {
         $spareCodes = [];
-        foreach ($budget->allParts('sp') as $part) {
-            if ($part['has_tech_code']) {
+        foreach ($budget->allParts() as $part) {
+            if ($part['has_tech_code'] && isset(self::KIND_CATEGORIES[$part['kind'] ?? 'sp'])) {
                 $spareCodes[mb_strtolower($part['part_code'])] = true;
             }
         }
