@@ -6,6 +6,8 @@ use App\Listeners\BudgetAppSpareListener;
 use App\Models\Asset;
 use App\Models\Category;
 use App\Models\Component;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Services\BudgetAppClient;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
@@ -30,7 +32,7 @@ use Illuminate\Support\Str;
  */
 class BudgetSync extends Command
 {
-    protected $signature = 'budget:sync {--dry-run : Chỉ in ra, không ghi gì} {--no-create : Không tự tạo Component cho part chưa có} {--prune : Xóa (soft delete) Component do lệnh này tự tạo mà tồn bằng 0 hoặc không còn là spare part, chưa từng checkout}';
+    protected $signature = 'budget:sync {--dry-run : Chỉ in ra, không ghi gì} {--no-create : Không tự tạo Component cho part chưa có} {--report : Chỉ in bảng đối chiếu tồn kho giữa budget app và Snipe-IT, không ghi gì} {--prune : Xóa (soft delete) Component do lệnh này tự tạo mà tồn bằng 0 hoặc không còn là spare part, chưa từng checkout}';
 
     protected $description = 'Đồng bộ spare part hai chiều với budget app';
 
@@ -49,6 +51,12 @@ class BudgetSync extends Command
         try {
             if ($this->option('prune')) {
                 $this->pruneEmptyComponents($budget, $dry);
+
+                return self::SUCCESS;
+            }
+
+            if ($this->option('report')) {
+                $this->reportDifferences($budget);
 
                 return self::SUCCESS;
             }
@@ -417,7 +425,98 @@ class BudgetSync extends Command
                 if (Schema::hasTable('budget_component_sync')) {
                     $this->rememberQuantity((int) $component->id, (int) $values['qty']);
                 }
+                if (str_starts_with((string) $component->notes, self::AUTO_NOTE)) {
+                    $this->syncOrderLedger($component, (int) $values['qty'], (float) $part['price']);
+                }
             }
+        }
+    }
+
+    /**
+     * Snipe-IT tính "Last Unit Cost" và tổng giá trị từ dòng đơn nhập (order_items), không từ cột
+     * giá của Component. Component do lệnh này tự tạo chỉ có một dòng đơn nhập duy nhất, nên giữ
+     * dòng đó khớp với số lượng và đơn giá trung bình bên budget app. Component đã có nhiều dòng
+     * đơn nhập (do người dùng Adjust quantity) thì không đụng tới.
+     */
+    protected function syncOrderLedger(\stdClass $component, int $qty, float $price): void
+    {
+        $items = OrderItem::query()->where('item_type', Component::class)->where('item_id', $component->id)->get();
+
+        if ($items->count() === 1) {
+            $item = $items->first();
+            if ($qty > 0 && ((int) $item->qty !== $qty || (float) $item->price !== $price)) {
+                $item->qty = $qty;
+                $item->price = $price;
+                $item->saveQuietly();
+            }
+
+            return;
+        }
+
+        if ($items->isEmpty() && $qty > 0) {
+            $order = new Order([
+                'order_number' => null,
+                'supplier_id' => null,
+                'company_id' => $component->company_id,
+                'purchase_date' => null,
+                'currency' => \App\Models\Setting::getSettings()?->default_currency,
+            ]);
+            $order->created_by = $component->created_by ?? null;
+            $order->saveQuietly();
+
+            $item = new OrderItem([
+                'order_id' => $order->id,
+                'item_type' => Component::class,
+                'item_id' => $component->id,
+                'qty' => $qty,
+                'price' => $price,
+            ]);
+            $item->created_by = $component->created_by ?? null;
+            $item->saveQuietly();
+        }
+    }
+
+    /**
+     * Bảng đối chiếu: so từng part spare part còn tồn bên budget app với Component cùng mã.
+     */
+    protected function reportDifferences(BudgetAppClient $budget): void
+    {
+        $parts = $budget->allParts();
+        $byCode = $this->indexByCode($parts);
+        $components = $this->loadComponents();
+        $comp = [];
+        foreach ($components as $c) {
+            $comp[mb_strtolower(trim((string) $c->serial))] = $c;
+        }
+
+        $appQty = 0;
+        $appValue = 0.0;
+        $snipeQty = 0;
+        $rows = [];
+        foreach ($byCode as $key => $part) {
+            $isSpare = ($part['kind'] ?? 'sp') === 'sp';
+            $stock = (int) floor($part['stock']);
+            if ($isSpare && $stock >= 1) {
+                $appQty += $stock;
+                $appValue += $stock * $part['price'];
+            }
+            $c = $comp[$key] ?? null;
+            $remain = $c === null ? null : (int) $c->qty - (int) DB::table('components_assets')->where('component_id', $c->id)->sum('assigned_qty');
+            if ($c !== null) {
+                $snipeQty += max(0, (int) $remain);
+            }
+            if (($isSpare && $stock >= 1 && $remain !== $stock) || ($c !== null && $remain !== $stock)) {
+                $rows[] = [$part['part_code'], mb_substr($part['name'], 0, 34), $part['kind'] ?? 'sp', $stock, $remain ?? 'không có'];
+            }
+        }
+
+        $this->table(['Mã kỹ thuật', 'Tên', 'Loại', 'Tồn app', 'Còn lại Snipe-IT'], $rows);
+        $this->line('Spare part còn tồn bên app: '.$appQty.' cái, giá trị '.number_format($appValue).'.');
+        $this->line('Tổng "còn lại" của các Component khớp mã bên Snipe-IT: '.$snipeQty.' cái.');
+        $this->line('Part thiết bị / vật tư và part hết hàng không nằm trong Snipe-IT là do thiết kế.');
+        $withoutCode = collect($parts)->where('has_tech_code', false)->count();
+        if ($withoutCode > 0) {
+            $this->warn($withoutCode.' part bên app chưa có mã kỹ thuật nên không thể khớp.');
         }
     }
 
