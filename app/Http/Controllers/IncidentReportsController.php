@@ -1032,14 +1032,14 @@ class IncidentReportsController extends Controller
      */
     private function wallDeviceTypes(array $overview): array
     {
-        $labels = ['Projector' => 'Máy chiếu', 'Server' => 'Server / IMB', 'Processor' => 'Sound Processor'];
+        $labels = ['Projector' => 'Projector', 'Server' => 'Server / IMB', 'Processor' => 'Sound Processor'];
         $icons = ['Projector' => '📽️', 'Server' => '🧠', 'Processor' => '🔊'];
 
         $out = [];
         foreach ($labels as $kind => $label) {
             $models = array_map(
                 fn (array $m): array => ['model' => (string) $m['model'], 'n' => (int) $m['count']],
-                array_slice($overview['models'][$kind] ?? [], 0, 5)
+                $overview['models'][$kind] ?? []
             );
             $out[] = [
                 'type' => $label,

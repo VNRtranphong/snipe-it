@@ -58,8 +58,8 @@
   .tcard .th .tt{margin-left:auto;font-size:1.9rem;font-weight:800;color:var(--accent)}
   .trow{display:flex;align-items:center;gap:.8rem;flex:1;min-height:0}
   .tdonut{width:9.5rem;height:9.5rem;flex:none}
-  .tleg{flex:1;min-width:0;overflow:auto}
-  .tlg{display:flex;align-items:center;gap:.45rem;padding:.22rem 0;font-size:1.02rem}
+  .tleg{flex:1;min-width:0;overflow:auto;column-count:2;column-gap:1.1rem}
+  .tlg{display:flex;align-items:center;gap:.45rem;padding:.22rem 0;font-size:1.02rem;break-inside:avoid}
   .tlg .sw{width:.85rem;height:.85rem;border-radius:.22rem;flex:none}
   .tlg .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
   .tlg b{font-weight:800} .tlg .pc{color:var(--faint);width:2.8rem;text-align:right;font-size:.9rem}
@@ -73,6 +73,8 @@
   .split h3{font-size:1.02rem;font-weight:700;padding:.55rem .95rem;display:flex;align-items:center;gap:.5rem}
   .split h3 .tag{margin-left:auto;font-size:.85rem;color:var(--muted);font-weight:600}
   .split .body{padding:.3rem .65rem .5rem;overflow:auto}
+  .splitc{grid-template-rows:none;grid-template-columns:1fr 1fr}
+  .splitc>section+section{border-top:none;border-left:1px solid var(--line)}
 
   .dtype{background:var(--surface2);border:1px solid var(--line);border-radius:.6rem;padding:.55rem .7rem;margin-bottom:.5rem}
   .dtype .top{display:flex;align-items:center;gap:.6rem}
@@ -170,20 +172,20 @@
   <section class="main">
     <div class="panel hero"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category · model</span></h2>
       <div class="body herobody" id="dtypes"></div></div>
-    <div class="panel"><h2>🏢 Trạng thái theo rạp <span class="tag" id="siteTag"></span></h2><div class="body"><div class="sites" id="sites"></div></div></div>
+    <div class="panel split">
+      <section><h3>💡 Nguồn sáng máy chiếu <span class="tag" id="lsTag"></span></h3><div class="body" id="lightsrc"></div></section>
+      <section><h3>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h3><div class="body" id="lamps"></div></section>
+    </div>
     <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
     <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
       <div class="body"><div class="chart" id="chart"></div><div class="ystat" id="ystat"></div></div></div>
-    <div class="panel split">
+    <div class="panel split splitc">
       <section><h3>🔧 Part hay hỏng <span class="tag">loại bảo trì · 90 ngày</span></h3><div class="body" id="fails"></div></section>
       <section><h3>🖥️ Model hay hỏng <span class="tag">90 ngày</span></h3><div class="body" id="failm"></div></section>
     </div>
     <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
       <div class="body"><div class="spare" id="spare"></div></div></div>
-    <div class="panel split">
-      <section><h3>💡 Nguồn sáng máy chiếu <span class="tag" id="lsTag"></span></h3><div class="body" id="lightsrc"></div></section>
-      <section><h3>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h3><div class="body" id="lamps"></div></section>
-    </div>
+    <div class="panel"><h2>🏢 Trạng thái theo rạp <span class="tag" id="siteTag"></span></h2><div class="body"><div class="sites" id="sites"></div></div></div>
   </section>
 
   <footer class="foot">
@@ -221,23 +223,19 @@ function renderDeviceTypes(types){
   const el=$("dtypes"); if(!el) return;
   const arr=types||[];
   if(!arr.length){ el.innerHTML=`<div class="row"><div class="meta"><span>Chưa có category Projector/Server/Processor.</span></div></div>`; return; }
-  const pal=['#4f8cf0','#36c46b','#e0a93f','#a07cf0','#2bb8c4','#ef6d6d'];
+  const pal=['#4f8cf0','#36c46b','#e0a93f','#a07cf0','#2bb8c4','#ef6d6d','#8bd34f','#f08a3c','#c77dff','#4dd0e1','#f2b63a','#9aa7bd'];
   el.innerHTML = arr.map(t=>{
     const total=t.count||0;
-    const models=(t.models||[]).slice(0,5);
-    const shown=models.reduce((a,m)=>a+(m.n||0),0);
-    const segsData=models.map((m,i)=>({lab:m.model,n:m.n||0,c:pal[i%pal.length]}));
-    const other=Math.max(0, total-shown);
-    if(other>0) segsData.push({lab:'Khác',n:other,c:'#5b6b8a'});
+    const models=(t.models||[]);
     const R=50,C=2*Math.PI*R,cx=64,cy=64,sw=20; let off=0;
-    const segs=segsData.map(s=>{
-      const len=total?(s.n/total)*C:0;
-      const c=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${s.c}" stroke-width="${sw}" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
+    const segs=models.map((m,i)=>{
+      const len=total?((m.n||0)/total)*C:0;
+      const c=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${pal[i%pal.length]}" stroke-width="${sw}" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
       off+=len; return c;
     }).join("");
-    const leg=segsData.map(s=>{
-      const pct=total?Math.round(s.n/total*100):0;
-      return `<div class="tlg"><span class="sw" style="background:${s.c}"></span><span class="nm">${esc(s.lab)}</span><b class="num">${s.n}</b><span class="pc">${pct}%</span></div>`;
+    const leg=models.map((m,i)=>{
+      const c=pal[i%pal.length];
+      return `<div class="tlg"><span class="sw" style="background:${c}"></span><span class="nm">${esc(m.model)}</span><b class="num" style="color:${c}">${m.n}</b></div>`;
     }).join("");
     return `<div class="tcard">
       <div class="th">${t.ic||'🖥️'} <b>${esc(t.type)}</b><span class="tt num">${total}</span></div>
