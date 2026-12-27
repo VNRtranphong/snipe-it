@@ -58,7 +58,8 @@ class BudgetAppClient
     }
 
     /**
-     * Toàn bộ spare part (cả kho kế toán lẫn kho kỹ thuật), tự lật trang.
+     * Toàn bộ part loại spare part (cả kho kế toán lẫn kho kỹ thuật), tự lật trang.
+     * Thiết bị và vật tư đã được phân loại riêng bên budget app nên không lấy.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -68,7 +69,7 @@ class BudgetAppClient
         $offset = 0;
 
         do {
-            $page = $this->get('spare-parts', ['limit' => 500, 'offset' => $offset]);
+            $page = $this->get('spare-parts', ['kind' => 'sp', 'limit' => 500, 'offset' => $offset]);
             $rows = array_merge($rows, $page['rows'] ?? []);
             $offset += 500;
         } while ($offset < (int) ($page['total'] ?? 0));

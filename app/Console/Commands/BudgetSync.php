@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class BudgetSync extends Command
 {
-    protected $signature = 'budget:sync {--dry-run : Chỉ in ra, không ghi gì} {--no-create : Không tự tạo Component cho part chưa có}';
+    protected $signature = 'budget:sync {--dry-run : Chỉ in ra, không ghi gì} {--no-create : Không tự tạo Component cho part chưa có} {--prune : Xóa (soft delete) Component do lệnh này tự tạo mà tồn bằng 0 và chưa từng checkout}';
 
     protected $description = 'Đồng bộ spare part với budget app (đẩy bù lệnh xuất, kéo tồn kho và giá)';
 
@@ -49,6 +49,12 @@ class BudgetSync extends Command
         }
 
         $dry = (bool) $this->option('dry-run');
+
+        if ($this->option('prune')) {
+            $this->pruneEmptyComponents($budget, $dry);
+
+            return self::SUCCESS;
+        }
         $load = fn () => DB::table('components')->whereNull('deleted_at')->whereNotNull('serial')->where('serial', '!=', '')->get();
         $components = $load();
 
@@ -61,6 +67,35 @@ class BudgetSync extends Command
         Cache::forget('budget_spare_serials');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Dọn các Component do lệnh này tự tạo (ghi chú "Tự tạo từ budget app") mà chưa
+     * có dòng gán nào và: số lượng bằng 0, hoặc part không còn là spare part bên
+     * budget app (đã đổi thành thiết bị / vật tư). Chỉ soft delete, khôi phục được.
+     */
+    protected function pruneEmptyComponents(BudgetAppClient $budget, bool $dry): void
+    {
+        $spareCodes = [];
+        foreach ($budget->allParts() as $part) {
+            if ($part['has_tech_code']) {
+                $spareCodes[mb_strtolower($part['part_code'])] = true;
+            }
+        }
+
+        $ids = DB::table('components')
+            ->whereNull('deleted_at')
+            ->where('notes', 'like', 'Tự tạo từ budget app%')
+            ->whereNotIn('id', DB::table('components_assets')->select('component_id'))
+            ->get(['id', 'qty', 'serial'])
+            ->filter(fn ($c) => (int) $c->qty <= 0 || ! isset($spareCodes[mb_strtolower(trim((string) $c->serial))]))
+            ->pluck('id');
+
+        $this->line('Component tự tạo, chưa checkout, tồn 0 hoặc không còn là spare part: '.$ids->count());
+        if (! $dry && $ids->isNotEmpty()) {
+            DB::table('components')->whereIn('id', $ids)->update(['deleted_at' => now()]);
+            $this->info('Đã xóa (soft delete) '.$ids->count().' Component.');
+        }
     }
 
     /**
