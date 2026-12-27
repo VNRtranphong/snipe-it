@@ -123,6 +123,14 @@
   .stamp .live{width:.6rem;height:.6rem;border-radius:50%;background:var(--ok)}
   .stamp.stale .live{background:var(--crit)}
   .src{position:fixed;right:.5rem;bottom:.35rem;font-size:.72rem;color:var(--faint);background:rgba(0,0,0,.35);padding:.15rem .5rem;border-radius:.4rem;letter-spacing:.5px}
+
+  .lsrc{margin-top:.6rem;border-top:1px solid var(--line);padding-top:.55rem}
+  .lsrc .h{font-size:1rem;font-weight:700;margin-bottom:.45rem;display:flex;gap:.45rem;align-items:center}
+  .lsbar{display:flex;height:1.1rem;border-radius:.55rem;overflow:hidden;background:var(--surface2);margin-bottom:.5rem}
+  .lsbar i{display:block;height:100%}
+  .lsrow{display:flex;align-items:center;gap:.5rem;font-size:1rem;padding:.18rem 0}
+  .lsrow .sw{width:.9rem;height:.9rem;border-radius:.25rem;flex:none}
+  .lsrow .nm{color:var(--muted)} .lsrow b{margin-left:auto;font-weight:800;font-size:1.25rem}
 @endverbatim
 </style>
 </head>
@@ -138,7 +146,8 @@
   <section class="kpis" id="kpis"></section>
 
   <section class="main">
-    <div class="panel"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category</span></h2><div class="body" id="dtypes"></div></div>
+    <div class="panel"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category</span></h2>
+      <div class="body"><div id="dtypes"></div><div id="lightsrc"></div></div></div>
     <div class="panel"><h2>🏢 Trạng thái theo rạp <span class="tag" id="siteTag"></span></h2><div class="body"><div class="sites" id="sites"></div></div></div>
     <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
     <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
@@ -172,6 +181,18 @@ const pad = x => String(x).padStart(2,"0");
 function certClass(d){ return d<=7?"crit":d<=14?"serious":d<=30?"warn":"ok"; }
 const stOrder = {crit:0,serious:1,warn:2,ok:3};
 
+function renderLightSources(ls){
+  const el = $("lightsrc"); if(!el) return;
+  if(!ls || !ls.total){ el.innerHTML=""; return; }
+  const parts=[{k:'laser',lab:'Laser (gốc)',c:'var(--accent)'},{k:'upgraded',lab:'Xenon → Laser',c:'var(--ok)'},{k:'xenon',lab:'Xenon',c:'var(--brand)'}];
+  const total=ls.total||0;
+  const seg=parts.map(p=>`<i style="width:${total?((ls[p.k]||0)/total*100):0}%;background:${p.c}"></i>`).join("");
+  const rows=parts.map(p=>`<div class="lsrow"><span class="sw" style="background:${p.c}"></span><span class="nm">${p.lab}</span><b class="num">${ls[p.k]||0}</b></div>`).join("");
+  const unk = ls.unknown ? `<div class="lsrow"><span class="sw" style="background:var(--faint)"></span><span class="nm">Chưa phân loại</span><b class="num">${ls.unknown}</b></div>` : "";
+  el.innerHTML=`<div class="lsrc"><div class="h">💡 Nguồn sáng máy chiếu <span style="margin-left:auto;color:var(--muted);font-weight:600;font-size:.9rem">${total} máy</span></div>
+    <div class="lsbar">${seg}</div>${rows}${unk}</div>`;
+}
+
 function tick(){
   const n = new Date();
   $("clk").textContent = `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`;
@@ -200,6 +221,7 @@ function render(d){
     <div class="top"><span>${t.ic||"🖥️"}</span><span class="nm">${esc(t.type)}</span><b class="num">${t.count||0}</b></div>
     ${(t.models||[]).map(m=>`<div class="mdl"><span>${esc(m.model)}</span><span class="num">${m.n}</span></div>`).join("")}</div>`).join("")
     || `<div class="row"><div class="meta"><span>Chưa có category Projector/Server/Processor.</span></div></div>`;
+  renderLightSources(d.light_sources);
 
   // sites
   const sites = (d.sites||[]).slice().sort((a,b)=>stOrder[a.st]-stOrder[b.st]||b.open-a.open);

@@ -7,6 +7,7 @@ use App\Models\AssetModel;
 use App\Models\Category;
 use App\Models\Component;
 use App\Models\Consumable;
+use App\Models\CustomField;
 use App\Models\License;
 use App\Models\Maintenance;
 use App\Services\BudgetAppClient;
@@ -24,6 +25,7 @@ use App\Services\MaintenanceForms\DeviceTimelineService;
 use App\Services\MaintenanceForms\LicenseReportService;
 use App\Services\MaintenanceForms\MaintenanceBackupService;
 use App\Services\MaintenanceForms\WarrantyReportService;
+use App\Services\MaintenanceForms\XenonLampReportService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +33,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -1006,6 +1009,7 @@ class IncidentReportsController extends Controller
                 'certs_expired' => (int) $certReport['expired'],
             ],
             'device_types' => $this->wallDeviceTypes($overview),
+            'light_sources' => $this->wallLightSources(),
             'sites' => $this->wallSites($overview, $openRows),
             'monthly' => $this->wallMonthly($k),
             'fail_models' => $this->wallFailModels($failures, $now),
@@ -1040,6 +1044,67 @@ class IncidentReportsController extends Controller
                 'count' => (int) ($overview['totals'][$kind] ?? 0),
                 'models' => $models,
             ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Projector fleet split by light source, from the projector asset custom
+     * field "Nguồn sáng" (values: Laser / Xenon / Xenon nâng cấp Laser).
+     * Matched tolerantly so slight wording differences still classify.
+     *
+     * @return array{ready: bool, total: int, laser: int, xenon: int, upgraded: int, unknown: int}
+     */
+    private function wallLightSources(): array
+    {
+        $out = ['ready' => false, 'total' => 0, 'laser' => 0, 'xenon' => 0, 'upgraded' => 0, 'unknown' => 0];
+
+        $col = null;
+        foreach (CustomField::all() as $field) {
+            if ($field->field_encrypted) {
+                continue;
+            }
+            $c = $field->db_column_name();
+            if ($c && Schema::hasColumn('assets', $c) && Str::contains(Str::lower(Str::ascii((string) $field->name)), 'nguon sang')) {
+                $col = $c;
+                break;
+            }
+        }
+        $out['ready'] = $col !== null;
+
+        $categoryIds = Category::where('category_type', 'asset')
+            ->get(['id', 'name'])
+            ->filter(fn ($c) => InventoryRepository::kindOfCategory((string) $c->name) === 'Projector')
+            ->pluck('id')
+            ->all();
+        if (! $categoryIds) {
+            return $out;
+        }
+
+        $select = ['id', 'model_id'];
+        if ($col) {
+            $select[] = $col;
+        }
+        $projectors = Asset::query()
+            ->whereHas('model', fn ($q) => $q->whereIn('category_id', $categoryIds))
+            ->select($select)
+            ->get();
+
+        foreach ($projectors as $projector) {
+            $out['total']++;
+            $v = $col ? Str::lower(Str::ascii((string) $projector->{$col})) : '';
+            if ($v === '') {
+                $out['unknown']++;
+            } elseif (Str::contains($v, ['nang cap', 'upgrade'])) {
+                $out['upgraded']++;
+            } elseif (Str::contains($v, 'laser')) {
+                $out['laser']++;
+            } elseif (Str::contains($v, 'xenon')) {
+                $out['xenon']++;
+            } else {
+                $out['unknown']++;
+            }
         }
 
         return $out;
@@ -1237,5 +1302,27 @@ class IncidentReportsController extends Controller
         }
 
         return $out;
+    }
+
+    // ------------------------------------------------------------------
+    // Bóng đèn Xenon máy chiếu (serial + giá + giờ chạy)
+    // ------------------------------------------------------------------
+
+    /** Report of every xenon lamp: serial, cost, where installed, hours used vs rated. */
+    public function xenonLamps(XenonLampReportService $lamps): View
+    {
+        return view('incident-reports.xenon-lamps', [
+            'report' => $lamps->report(),
+            'warnPct' => XenonLampReportService::WARN_PCT,
+        ]);
+    }
+
+    /** Excel download of the xenon lamp report. */
+    public function xenonLampsExport(XenonLampReportService $lamps): BinaryFileResponse
+    {
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'xenon_'.Str::random(16).'.xlsx';
+        $lamps->export($lamps->report(), $path);
+
+        return response()->download($path, 'Bong_den_Xenon_'.Carbon::now()->format('d-m-Y').'.xlsx')->deleteFileAfterSend(true);
     }
 }

@@ -659,6 +659,14 @@
                                 </a>
                             </li>
 
+                            {{-- Bóng đèn Xenon máy chiếu --}}
+                            <li{!! (request()->is('incident-reports/xenon-lamps*') ? ' class="active" aria-current="page"' : '') !!}>
+                                <a href="{{ route('incident-reports.xenon-lamps') }}">
+                                    <i class="fas fa-lightbulb fa-fw" aria-hidden="true"></i>
+                                    <span>Bóng đèn Xenon</span>
+                                </a>
+                            </li>
+
 
                         @can('view', \App\Models\License::class)
                             <li{!! (request()->is('licenses*') ? ' class="active" aria-current="page"' : '') !!}>

@@ -330,6 +330,13 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
             ->push('Màn hình giám sát', route('incident-reports.wall')));
     Route::get('wall-data', [IncidentReportsController::class, 'wallData'])
         ->name('incident-reports.wall-data');
+    Route::get('xenon-lamps', [IncidentReportsController::class, 'xenonLamps'])
+        ->name('incident-reports.xenon-lamps')
+        ->breadcrumbs(fn (Trail $trail) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Bóng đèn Xenon', route('incident-reports.xenon-lamps')));
+    Route::get('xenon-lamps/export', [IncidentReportsController::class, 'xenonLampsExport'])
+        ->name('incident-reports.xenon-lamps.export');
     Route::get('device-timeline/{asset}', [IncidentReportsController::class, 'deviceTimeline'])
         ->where('asset', '[0-9]+')
         ->name('incident-reports.device-timeline')
