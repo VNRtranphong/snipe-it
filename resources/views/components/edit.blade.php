@@ -54,6 +54,18 @@
                 name="serial"
             />
 
+            @if (config('budget.token'))
+                <div class="form-group">
+                    <div class="col-md-7 col-md-offset-3">
+                        <p class="help-block" id="budget-part-hint">
+                            Gõ tên hoặc mã vào ô Component Name / Serial để chọn part có sẵn bên budget app. Serial chính là mã kỹ thuật. Chưa có part thì cứ nhập mới, lần đồng bộ sau sẽ tạo part ở kho kỹ thuật.
+                        </p>
+                    </div>
+                </div>
+                <datalist id="budget-part-names"></datalist>
+                <datalist id="budget-part-codes"></datalist>
+            @endif
+
             <x-input.manufacturer-select
                 :label="trans('general.manufacturer')"
                 name="manufacturer_id"
@@ -179,5 +191,69 @@
     </x-form>
 
 </x-container>
+
+
+@if (config('budget.token'))
+    @push('js')
+        <script nonce="{{ csrf_token() }}">
+            $(function () {
+                var url = @json(route('components.budget-parts'));
+                var isNew = @json(! $item->id);
+                var nameInput = $('input[name=name]'), serialInput = $('input[name=serial]'), modelInput = $('input[name=model_number]');
+                var cache = {}, timer = null, hint = $('#budget-part-hint');
+                var kindText = {sp: 'Spare part', tb: 'Thiết bị', vt: 'Vật tư'};
+
+                nameInput.attr('list', 'budget-part-names');
+                serialInput.attr('list', 'budget-part-codes');
+
+                function render(rows) {
+                    var names = $('#budget-part-names').empty(), codes = $('#budget-part-codes').empty();
+                    rows.forEach(function (p) {
+                        cache[p.part_code.toLowerCase()] = p;
+                        cache['n:' + p.name.toLowerCase()] = p;
+                        names.append($('<option>').val(p.name).text(p.part_code + ' · tồn ' + p.stock));
+                        codes.append($('<option>').val(p.part_code).text(p.name + ' · tồn ' + p.stock));
+                    });
+                }
+
+                function search(term) {
+                    clearTimeout(timer);
+                    if (term.length < 2) { return; }
+                    timer = setTimeout(function () {
+                        $.getJSON(url, {q: term}, function (res) { render(res.rows || []); });
+                    }, 250);
+                }
+
+                function showMatch(p) {
+                    var text = 'Part có sẵn bên budget app: ' + p.name + ' [' + p.part_code + '], ' + (kindText[p.kind] || 'Spare part') +
+                        ', tồn ' + p.stock + '.';
+                    if (isNew) {
+                        text += ' Hàng đã có thì đừng tạo Component mới: mở Component có sẵn rồi dùng Adjust quantity để nhập thêm.';
+                    }
+                    hint.text(text).addClass('text-warning');
+                }
+
+                nameInput.on('input', function () { search($(this).val().trim()); });
+                serialInput.on('input', function () { search($(this).val().trim()); });
+
+                nameInput.on('change', function () {
+                    var p = cache['n:' + $(this).val().trim().toLowerCase()];
+                    if (! p) { return; }
+                    if (! serialInput.val()) { serialInput.val(p.part_code); }
+                    if (! modelInput.val() && p.model) { modelInput.val(p.model); }
+                    showMatch(p);
+                });
+
+                serialInput.on('change', function () {
+                    var p = cache[$(this).val().trim().toLowerCase()];
+                    if (! p) { return; }
+                    if (! nameInput.val()) { nameInput.val(p.name); }
+                    if (! modelInput.val() && p.model) { modelInput.val(p.model); }
+                    showMatch(p);
+                });
+            });
+        </script>
+    @endpush
+@endif
 
 @stop

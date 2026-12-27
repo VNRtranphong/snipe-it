@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Components;
+use App\Http\Controllers\Components\BudgetPartsController;
 use App\Http\Controllers\Components\BulkComponentsController;
 use App\Models\Component;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +52,10 @@ Route::group(['prefix' => 'components', 'middleware' => ['auth']], function () {
         'bulkcheckin/store',
         [Components\ComponentCheckinController::class, 'bulkCheckinStore']
     )->name('components.bulkcheckin.store');
+
+    // Gợi ý part có sẵn bên budget app cho form tạo/sửa Component (trả JSON).
+    Route::get('budget-parts', BudgetPartsController::class)
+        ->name('components.budget-parts');
 
     Route::get('{component}/clone',
         [Components\ComponentsController::class, 'getClone']

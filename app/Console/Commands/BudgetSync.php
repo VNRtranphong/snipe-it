@@ -143,6 +143,23 @@ class BudgetSync extends Command
     }
 
     /**
+     * Đơn giá nhập gần nhất của Component: Unit Cost ở form tạo / hộp Adjust quantity nằm
+     * trong order_items.price, không nằm ở bảng components. Không có thì dùng giá mặc định.
+     */
+    protected function unitCost(\stdClass $component): float
+    {
+        $price = DB::table('order_items')
+            ->where('item_type', Component::class)
+            ->where('item_id', $component->id)
+            ->where('qty', '>', 0)
+            ->whereNotNull('price')
+            ->orderByDesc('id')
+            ->value('price');
+
+        return (float) ($price ?? $component->default_purchase_cost ?? 0);
+    }
+
+    /**
      * loại hàng theo tên Category của Component: "Thiết bị" -> tb, "Vật tư" -> vt, còn lại spare part.
      */
     protected function kindFromCategory(?string $category): string
@@ -192,7 +209,7 @@ class BudgetSync extends Command
                             'part_code' => trim((string) $component->serial),
                             'name' => $component->name,
                             'qty' => $total,
-                            'price' => (float) $component->default_purchase_cost,
+                            'price' => $this->unitCost($component),
                             'kind' => $this->kindFromCategory($component->category_name),
                             'brand' => $component->manufacturer_name,
                             'model' => $component->model_number,
@@ -235,7 +252,7 @@ class BudgetSync extends Command
                 ? $budget->post('spare-parts/in', [
                     'part_code' => trim((string) $component->serial),
                     'qty' => $delta,
-                    'price' => (float) $component->default_purchase_cost,
+                    'price' => $this->unitCost($component),
                     'external_id' => $ext,
                     'note' => 'Nhập thêm từ Snipe-IT',
                 ])
