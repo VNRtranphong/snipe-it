@@ -75,7 +75,8 @@ class BudgetSync extends Command
     protected function createMissingComponents($components, array $byCode, bool $dry): bool
     {
         $existing = $components->map(fn ($c) => mb_strtolower(trim((string) $c->serial)))->flip();
-        $missing = array_diff_key($byCode, $existing->all());
+        // Chỉ lấy part còn tồn kho; hết hàng thì bỏ qua, nhập hàng mới về mới được tạo.
+        $missing = array_filter(array_diff_key($byCode, $existing->all()), fn ($part) => (int) floor($part['stock']) >= 1);
 
         if ($missing === []) {
             return false;
@@ -206,7 +207,7 @@ class BudgetSync extends Command
         }
 
         foreach ($byCode as $key => $part) {
-            if (! isset($matched[$key])) {
+            if (! isset($matched[$key]) && (int) floor($part['stock']) >= 1) {
                 $this->comment('Chưa có Component trong Snipe-IT cho part '.$part['part_code'].' ('.$part['name'].', kho '.$part['warehouse'].')');
             }
         }
