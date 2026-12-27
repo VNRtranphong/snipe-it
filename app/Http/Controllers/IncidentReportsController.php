@@ -948,12 +948,13 @@ class IncidentReportsController extends Controller
         InventoryRepository $inventory,
         DeviceFailureReportService $failures,
         CertificateReportService $certificates,
-        BudgetAppClient $budget
+        BudgetAppClient $budget,
+        XenonLampReportService $lamps
     ): JsonResponse {
         $user = $request->user();
         $key = 'incident-wall:v1:'.($user?->isSuperUser() ? 'su' : 'c'.($user?->company_id ?? 0));
 
-        $payload = Cache::remember($key, self::WALL_CACHE_SECONDS, fn (): array => $this->buildWallPayload($kpi, $inventory, $failures, $certificates, $budget));
+        $payload = Cache::remember($key, self::WALL_CACHE_SECONDS, fn (): array => $this->buildWallPayload($kpi, $inventory, $failures, $certificates, $budget, $lamps));
 
         return response()->json($payload);
     }
@@ -969,7 +970,8 @@ class IncidentReportsController extends Controller
         InventoryRepository $inventory,
         DeviceFailureReportService $failures,
         CertificateReportService $certificates,
-        BudgetAppClient $budget
+        BudgetAppClient $budget,
+        XenonLampReportService $lamps
     ): array {
         $now = Carbon::now();
         $year = (int) $now->format('Y');
@@ -1015,6 +1017,7 @@ class IncidentReportsController extends Controller
             'fail_parts' => $this->wallFailParts($now),
             'fail_models' => $this->wallFailModels($failures, $now),
             'certs' => $this->wallCerts($certReport),
+            'lamps' => $this->wallLamps($lamps),
             'spare' => $this->wallSpare($budget),
             'feed' => $this->wallFeed($rows),
         ];
@@ -1036,7 +1039,7 @@ class IncidentReportsController extends Controller
         foreach ($labels as $kind => $label) {
             $models = array_map(
                 fn (array $m): array => ['model' => (string) $m['model'], 'n' => (int) $m['count']],
-                array_slice($overview['models'][$kind] ?? [], 0, 4)
+                array_slice($overview['models'][$kind] ?? [], 0, 5)
             );
             $out[] = [
                 'type' => $label,
@@ -1232,6 +1235,30 @@ class IncidentReportsController extends Controller
                 'days' => (int) $r['days_left'],
             ];
         }, array_slice($report['rows'], 0, 8));
+    }
+
+    /**
+     * Xenon/Laser lamps near or past their rated hours (≥80% life), soonest
+     * first, for the "Bóng đèn sắp thay" panel. Reuses the lamp report.
+     *
+     * @return list<array{dev: string, pct: ?float, state: string, place: string}>
+     */
+    private function wallLamps(XenonLampReportService $lamps): array
+    {
+        $report = $lamps->report();
+        $rows = array_filter(
+            $report['rows'],
+            fn (array $r): bool => in_array($r['state'], ['over', 'warn'], true)
+        );
+
+        return array_map(function (array $r): array {
+            $serial = (string) $r['serial'];
+            $model = (string) $r['model'];
+            $dev = $serial !== '' ? ($model !== '' ? $serial.' · '.$model : $serial) : ($model !== '' ? $model : '#'.$r['id']);
+            $place = $r['installed'] ? ($r['projector'] !== '' ? $r['projector'] : 'đang lắp') : ($r['site'] !== '' ? 'kho '.$r['site'] : 'kho');
+
+            return ['dev' => $dev, 'pct' => $r['pct'], 'state' => $r['state'], 'place' => $place];
+        }, array_slice(array_values($rows), 0, 8));
     }
 
 

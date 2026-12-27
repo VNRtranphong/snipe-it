@@ -50,7 +50,19 @@
   .kpi.crit .val{color:var(--crit)} .kpi.warn .val{color:var(--warn)} .kpi.serious .val{color:var(--serious)} .kpi.ok .val{color:var(--ok)}
   .kpi.crit{background:linear-gradient(180deg,var(--crit-bg),var(--surface))}
 
-  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:.7rem;min-height:0}
+  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.5fr 1fr 1fr;gap:.7rem;min-height:0}
+  .hero{grid-column:1 / -1}
+  .herobody{display:flex!important;gap:1rem;align-items:stretch}
+  .tcard{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;padding:.7rem .9rem;display:flex;flex-direction:column}
+  .tcard .th{display:flex;align-items:center;gap:.5rem;font-size:1.3rem;font-weight:700;margin-bottom:.35rem}
+  .tcard .th .tt{margin-left:auto;font-size:1.9rem;font-weight:800;color:var(--accent)}
+  .trow{display:flex;align-items:center;gap:.8rem;flex:1;min-height:0}
+  .tdonut{width:9.5rem;height:9.5rem;flex:none}
+  .tleg{flex:1;min-width:0;overflow:auto}
+  .tlg{display:flex;align-items:center;gap:.45rem;padding:.22rem 0;font-size:1.02rem}
+  .tlg .sw{width:.85rem;height:.85rem;border-radius:.22rem;flex:none}
+  .tlg .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  .tlg b{font-weight:800} .tlg .pc{color:var(--faint);width:2.8rem;text-align:right;font-size:.9rem}
   .panel{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;display:flex;flex-direction:column;min-height:0;overflow:hidden}
   .panel>h2{font-size:1.15rem;font-weight:700;padding:.7rem .95rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.55rem}
   .panel>h2 .tag{margin-left:auto;font-size:.88rem;color:var(--muted);font-weight:600}
@@ -156,8 +168,8 @@
   <section class="kpis" id="kpis"></section>
 
   <section class="main">
-    <div class="panel"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category</span></h2>
-      <div class="body"><div id="dtypes"></div><div id="lightsrc"></div></div></div>
+    <div class="panel hero"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category · model</span></h2>
+      <div class="body herobody" id="dtypes"></div></div>
     <div class="panel"><h2>🏢 Trạng thái theo rạp <span class="tag" id="siteTag"></span></h2><div class="body"><div class="sites" id="sites"></div></div></div>
     <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
     <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
@@ -168,6 +180,10 @@
     </div>
     <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
       <div class="body"><div class="spare" id="spare"></div></div></div>
+    <div class="panel split">
+      <section><h3>💡 Nguồn sáng máy chiếu <span class="tag" id="lsTag"></span></h3><div class="body" id="lightsrc"></div></section>
+      <section><h3>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h3><div class="body" id="lamps"></div></section>
+    </div>
   </section>
 
   <footer class="foot">
@@ -205,39 +221,56 @@ function renderDeviceTypes(types){
   const el=$("dtypes"); if(!el) return;
   const arr=types||[];
   if(!arr.length){ el.innerHTML=`<div class="row"><div class="meta"><span>Chưa có category Projector/Server/Processor.</span></div></div>`; return; }
-  const colors=['#4f8cf0','#a07cf0','#e0a93f','#36c46b','#ef6d6d'];
-  const total=arr.reduce((a,t)=>a+(t.count||0),0);
-  const R=52, C=2*Math.PI*R, cx=70, cy=70, sw=22;
-  let off=0;
-  const segs=arr.map((t,i)=>{
-    const len=total?((t.count||0)/total)*C:0;
-    const s=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${colors[i%colors.length]}" stroke-width="${sw}" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
-    off+=len; return s;
+  const pal=['#4f8cf0','#36c46b','#e0a93f','#a07cf0','#2bb8c4','#ef6d6d'];
+  el.innerHTML = arr.map(t=>{
+    const total=t.count||0;
+    const models=(t.models||[]).slice(0,5);
+    const shown=models.reduce((a,m)=>a+(m.n||0),0);
+    const segsData=models.map((m,i)=>({lab:m.model,n:m.n||0,c:pal[i%pal.length]}));
+    const other=Math.max(0, total-shown);
+    if(other>0) segsData.push({lab:'Khác',n:other,c:'#5b6b8a'});
+    const R=50,C=2*Math.PI*R,cx=64,cy=64,sw=20; let off=0;
+    const segs=segsData.map(s=>{
+      const len=total?(s.n/total)*C:0;
+      const c=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${s.c}" stroke-width="${sw}" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
+      off+=len; return c;
+    }).join("");
+    const leg=segsData.map(s=>{
+      const pct=total?Math.round(s.n/total*100):0;
+      return `<div class="tlg"><span class="sw" style="background:${s.c}"></span><span class="nm">${esc(s.lab)}</span><b class="num">${s.n}</b><span class="pc">${pct}%</span></div>`;
+    }).join("");
+    return `<div class="tcard">
+      <div class="th">${t.ic||'🖥️'} <b>${esc(t.type)}</b><span class="tt num">${total}</span></div>
+      <div class="trow">
+        <svg viewBox="0 0 128 128" class="tdonut"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="${sw}"/>${segs}
+          <text x="64" y="60" text-anchor="middle" fill="var(--ink)" font-size="27" font-weight="800">${total}</text>
+          <text x="64" y="78" text-anchor="middle" fill="var(--muted)" font-size="10">thiết bị</text></svg>
+        <div class="tleg">${leg}</div>
+      </div></div>`;
   }).join("");
-  const legend=arr.map((t,i)=>{
-    const pct=total?Math.round((t.count||0)/total*100):0;
-    const top=(t.models&&t.models[0])?`<div class="dmini">${esc(t.models[0].model)} · ${t.models[0].n}</div>`:"";
-    return `<div class="dlg"><span class="sw" style="background:${colors[i%colors.length]}"></span>
-      <div class="meta"><div class="nm">${t.ic||''} ${esc(t.type)}</div>${top}</div>
-      <b class="num">${t.count||0}</b><span class="pc">${pct}%</span></div>`;
-  }).join("");
-  el.innerHTML=`<div class="donutwrap">
-    <svg viewBox="0 0 140 140" class="donut"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="${sw}"/>${segs}
-      <text x="70" y="68" text-anchor="middle" fill="var(--ink)" font-size="27" font-weight="800">${total}</text>
-      <text x="70" y="87" text-anchor="middle" fill="var(--muted)" font-size="11">thiết bị</text></svg>
-    <div class="dleg">${legend}</div></div>`;
 }
 
 function renderLightSources(ls){
   const el = $("lightsrc"); if(!el) return;
-  if(!ls || !ls.total){ el.innerHTML=""; return; }
+  const tag=$("lsTag");
+  if(!ls || !ls.total){ el.innerHTML=`<div class="row"><div class="meta"><span>Chưa gán nguồn sáng cho máy chiếu.</span></div></div>`; if(tag) tag.textContent=''; return; }
+  if(tag) tag.textContent=ls.total+' máy';
   const parts=[{k:'laser',lab:'Laser (gốc)',c:'var(--accent)'},{k:'upgraded',lab:'Xenon → Laser',c:'var(--ok)'},{k:'xenon',lab:'Xenon',c:'var(--brand)'}];
   const total=ls.total||0;
   const seg=parts.map(p=>`<i style="width:${total?((ls[p.k]||0)/total*100):0}%;background:${p.c}"></i>`).join("");
   const rows=parts.map(p=>`<div class="lsrow"><span class="sw" style="background:${p.c}"></span><span class="nm">${p.lab}</span><b class="num">${ls[p.k]||0}</b></div>`).join("");
   const unk = ls.unknown ? `<div class="lsrow"><span class="sw" style="background:var(--faint)"></span><span class="nm">Chưa phân loại</span><b class="num">${ls.unknown}</b></div>` : "";
-  el.innerHTML=`<div class="lsrc"><div class="h">💡 Nguồn sáng máy chiếu <span style="margin-left:auto;color:var(--muted);font-weight:600;font-size:.9rem">${total} máy</span></div>
-    <div class="lsbar">${seg}</div>${rows}${unk}</div>`;
+  el.innerHTML=`<div class="lsbar">${seg}</div>${rows}${unk}`;
+}
+
+function renderLamps(list){
+  const el=$("lamps"); if(!el) return;
+  const arr=list||[];
+  el.innerHTML = arr.map(l=>{
+    const cl = l.state==='over' ? 'crit' : 'warn';
+    const txt = l.pct!=null ? l.pct+'%' : '—';
+    return `<div class="row"><div class="chip ${cl}">${txt}</div><div class="meta"><b>${esc(l.dev)}</b><span>${esc(l.place)}</span></div></div>`;
+  }).join("") || `<div class="row"><div class="meta"><span>Không có bóng nào sắp hết giờ. 🎉</span></div></div>`;
 }
 
 function tick(){
@@ -266,6 +299,7 @@ function render(d){
   // device types (donut)
   renderDeviceTypes(d.device_types);
   renderLightSources(d.light_sources);
+  renderLamps(d.lamps);
 
   // sites
   const sites = (d.sites||[]).slice().sort((a,b)=>stOrder[a.st]-stOrder[b.st]||b.open-a.open);
