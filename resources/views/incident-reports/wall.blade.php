@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>Galaxy Cinema — Màn hình giám sát thiết bị</title>
+<title>Galaxy Cinema — Báo cáo tình trạng thiết bị</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <style>
@@ -137,7 +137,7 @@
 <body>
 <div class="wall">
   <header class="hdr">
-    <div class="brand"><span class="dot"></span>GALAXY CINEMA<small>Giám sát thiết bị</small></div>
+    <div class="brand"><span class="dot"></span>GALAXY CINEMA<small>Báo cáo tình trạng thiết bị</small></div>
     <div class="spacer"></div>
     <div class="health" id="health"><span class="pulse"></span><span id="healthText">ĐANG TẢI…</span></div>
     <div class="clock"><div class="time num" id="clk">--:--:--</div><div class="date" id="dte">—</div></div>
