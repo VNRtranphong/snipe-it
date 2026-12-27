@@ -49,6 +49,10 @@ class Kernel extends ConsoleKernel
         $schedule->command('snipeit:prune-pending-oauth-clients')
             ->dailyAt('03:15')
             ->withoutOverlapping();
+        // Đồng bộ spare part với budget app (tự bỏ qua nếu chưa có BUDGET_API_TOKEN).
+        $schedule->command('budget:sync')
+            ->everyFifteenMinutes()
+            ->withoutOverlapping();
         // Gán rạp cho các sự cố/bảo trì theo lịch sử điều chuyển, chạy nền.
         $schedule->command('incident:resolve-sites')
             ->dailyAt('02:30')
