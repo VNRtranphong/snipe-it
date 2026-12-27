@@ -4,10 +4,13 @@ namespace App\Console\Commands;
 
 use App\Listeners\BudgetAppSpareListener;
 use App\Models\Asset;
+use App\Models\Category;
+use App\Models\Component;
 use App\Services\BudgetAppClient;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Đồng bộ spare part với budget app: đối chiếu lệnh xuất, rồi kéo tồn + giá.
@@ -18,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  */
 class BudgetSync extends Command
 {
-    protected $signature = 'budget:sync {--dry-run : Chỉ in ra, không ghi gì}';
+    protected $signature = 'budget:sync {--dry-run : Chỉ in ra, không ghi gì} {--no-create : Không tự tạo Component cho part chưa có}';
 
     protected $description = 'Đồng bộ spare part với budget app (đẩy bù lệnh xuất, kéo tồn kho và giá)';
 
@@ -45,14 +48,69 @@ class BudgetSync extends Command
             }
         }
 
-        $components = DB::table('components')->whereNull('deleted_at')->whereNotNull('serial')->where('serial', '!=', '')->get();
         $dry = (bool) $this->option('dry-run');
+        $load = fn () => DB::table('components')->whereNull('deleted_at')->whereNotNull('serial')->where('serial', '!=', '')->get();
+        $components = $load();
+
+        if (! $this->option('no-create') && $this->createMissingComponents($components, $byCode, $dry)) {
+            $components = $load();
+        }
 
         $this->reconcileCheckouts($budget, $components, $byCode, $dry);
         $this->pullStock($components, $byCode, $parts, $dry);
         Cache::forget('budget_spare_serials');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Tạo Component cho các part (đã có mã kỹ thuật, không trùng mã) mà Snipe-IT chưa có.
+     * Serial của Component = mã kỹ thuật; số lượng, tồn tối thiểu, giá được điền
+     * ngay, các lần sau do pullStock cập nhật.
+     *
+     * @param  \Illuminate\Support\Collection<int, \stdClass>  $components
+     * @param  array<string, array<string, mixed>>  $byCode
+     * @return bool có tạo mới ít nhất một Component hay không
+     */
+    protected function createMissingComponents($components, array $byCode, bool $dry): bool
+    {
+        $existing = $components->map(fn ($c) => mb_strtolower(trim((string) $c->serial)))->flip();
+        $missing = array_diff_key($byCode, $existing->all());
+
+        if ($missing === []) {
+            return false;
+        }
+
+        if ($dry) {
+            $this->line('Sẽ tạo '.count($missing).' Component mới (category "Spare part").');
+
+            return false;
+        }
+
+        $category = Category::withTrashed()->firstOrCreate(['name' => 'Spare part', 'category_type' => 'component']);
+        $creator = Schema::hasColumn('components', 'created_by')
+            ? DB::table('users')->where('activated', 1)->orderBy('id')->value('id')
+            : null;
+
+        foreach ($missing as $part) {
+            $component = new Component;
+            $component->forceFill([
+                'name' => mb_substr((string) $part['name'], 0, 255),
+                'serial' => $part['part_code'],
+                'category_id' => $category->id,
+                'qty' => max(0, (int) floor($part['stock'])),
+                'min_amt' => (int) ceil($part['min_qty']),
+                'default_purchase_cost' => $part['price'],
+                'notes' => 'Tự tạo từ budget app (kho '.$part['warehouse'].', mã kế toán '.($part['code'] ?: '-').')',
+            ]);
+            if ($creator !== null) {
+                $component->created_by = $creator;
+            }
+            $component->saveQuietly();
+            $this->info('Đã tạo Component: '.$part['name'].' ['.$part['part_code'].']');
+        }
+
+        return true;
     }
 
     /**
