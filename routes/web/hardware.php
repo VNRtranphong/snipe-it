@@ -323,6 +323,13 @@ Route::group(['prefix' => 'incident-reports', 'middleware' => ['auth']], functio
             ->push('Thiết bị hay hỏng', route('incident-reports.device-failures')));
     Route::get('device-failures/export', [IncidentReportsController::class, 'deviceFailuresExport'])
         ->name('incident-reports.device-failures.export');
+    Route::get('wall', [IncidentReportsController::class, 'wall'])
+        ->name('incident-reports.wall')
+        ->breadcrumbs(fn (Trail $trail) => $trail
+            ->push('Báo cáo sự cố', route('incident-reports.index'))
+            ->push('Màn hình giám sát', route('incident-reports.wall')));
+    Route::get('wall-data', [IncidentReportsController::class, 'wallData'])
+        ->name('incident-reports.wall-data');
     Route::get('device-timeline/{asset}', [IncidentReportsController::class, 'deviceTimeline'])
         ->where('asset', '[0-9]+')
         ->name('incident-reports.device-timeline')

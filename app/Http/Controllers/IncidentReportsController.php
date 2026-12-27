@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\AssetModel;
 use App\Models\Category;
+use App\Models\Component;
+use App\Models\Consumable;
 use App\Models\License;
 use App\Models\Maintenance;
+use App\Services\BudgetAppClient;
 use App\Services\MaintenanceForms\CertificateImportService;
 use App\Services\MaintenanceForms\IncidentDocumentService;
 use App\Services\MaintenanceForms\IncidentKpiService;
@@ -25,6 +28,8 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -915,5 +920,322 @@ class IncidentReportsController extends Controller
         return response()
             ->download($path, 'ThietBi_'.Str::slug($result['title']).'_'.Carbon::now()->format('d-m-Y').'.xlsx')
             ->deleteFileAfterSend(true);
+    }
+
+    // ------------------------------------------------------------------
+    // Màn hình giám sát (wall) – chạy toàn màn hình trên TV 4K
+    // ------------------------------------------------------------------
+
+    /** Seconds the assembled wall payload is cached; the TV polls more often than this. */
+    private const WALL_CACHE_SECONDS = 60;
+
+    /** Full-screen status wall. Open to any logged-in user (route uses `auth`). */
+    public function wall(): View
+    {
+        return view('incident-reports.wall');
+    }
+
+    /**
+     * JSON feed for the wall, assembled from the existing report services and
+     * cached briefly so a TV polling every minute adds almost no load.
+     */
+    public function wallData(
+        Request $request,
+        IncidentKpiService $kpi,
+        InventoryRepository $inventory,
+        DeviceFailureReportService $failures,
+        CertificateReportService $certificates,
+        BudgetAppClient $budget
+    ): JsonResponse {
+        $user = $request->user();
+        $key = 'incident-wall:v1:'.($user?->isSuperUser() ? 'su' : 'c'.($user?->company_id ?? 0));
+
+        $payload = Cache::remember($key, self::WALL_CACHE_SECONDS, fn (): array => $this->buildWallPayload($kpi, $inventory, $failures, $certificates, $budget));
+
+        return response()->json($payload);
+    }
+
+    /**
+     * Assemble everything the wall shows. Heavy pieces reuse the report
+     * services (several are themselves cached); wallData() adds the outer cache.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildWallPayload(
+        IncidentKpiService $kpi,
+        InventoryRepository $inventory,
+        DeviceFailureReportService $failures,
+        CertificateReportService $certificates,
+        BudgetAppClient $budget
+    ): array {
+        $now = Carbon::now();
+        $year = (int) $now->format('Y');
+        $month = (int) $now->format('n');
+
+        // One pass over this year's incidents (open-before included so currently
+        // open older incidents still show); KpiService filters to the year itself.
+        $rows = $this->repository->rowsInRange([
+            'from' => Carbon::create($year, 1, 1, 0, 0, 0),
+            'to' => Carbon::create($year, 12, 31, 23, 59, 59),
+        ], $now, true, 50000);
+
+        $k = IncidentKpiService::build($rows, $year, $kpi->target($year), $now);
+        $certReport = $certificates->report($now);
+        $overview = $inventory->cachedOverview();
+
+        $openRows = array_values(array_filter(
+            $rows,
+            fn (array $r): bool => empty($r['is_maintenance']) && empty($r['done'])
+        ));
+
+        return [
+            'updated_at' => $now->format('H:i:s'),
+            'updated_date' => $now->format('d/m/Y'),
+            'year' => $year,
+            'kpi' => [
+                'total_devices' => Asset::count(),
+                'open_incidents' => count($openRows),
+                'incidents_month' => (int) ($k['months'][$month]['incidents'] ?? 0),
+                'incidents_year' => (int) $k['incidents'],
+                'cancels_month' => (int) ($k['months'][$month]['cancelled'] ?? 0),
+                'cancels_year' => (int) $k['cancelled'],
+                'max_cancelled' => $k['max'] !== null ? (int) $k['max'] : null,
+                'used_pct' => $k['used_pct'],
+                'state' => $k['state'],
+                'certs_le30' => (int) $certReport['urgent'] + (int) $certReport['expired'],
+                'certs_expired' => (int) $certReport['expired'],
+            ],
+            'device_types' => $this->wallDeviceTypes($overview),
+            'sites' => $this->wallSites($overview, $openRows),
+            'monthly' => $this->wallMonthly($k),
+            'fail_models' => $this->wallFailModels($failures, $now),
+            'certs' => $this->wallCerts($certReport),
+            'eol' => $this->wallEol($now),
+            'spare' => $this->wallSpare($budget),
+            'feed' => $this->wallFeed($rows),
+        ];
+    }
+
+    /**
+     * Projector / Server / Processor totals with their top models, from the
+     * category-based equipment overview.
+     *
+     * @param  array<string, mixed>  $overview
+     * @return list<array{type: string, ic: string, count: int, models: list<array{model: string, n: int}>}>
+     */
+    private function wallDeviceTypes(array $overview): array
+    {
+        $labels = ['Projector' => 'Máy chiếu', 'Server' => 'Server / IMB', 'Processor' => 'Sound Processor'];
+        $icons = ['Projector' => '📽️', 'Server' => '🧠', 'Processor' => '🔊'];
+
+        $out = [];
+        foreach ($labels as $kind => $label) {
+            $models = array_map(
+                fn (array $m): array => ['model' => (string) $m['model'], 'n' => (int) $m['count']],
+                array_slice($overview['models'][$kind] ?? [], 0, 4)
+            );
+            $out[] = [
+                'type' => $label,
+                'ic' => $icons[$kind],
+                'count' => (int) ($overview['totals'][$kind] ?? 0),
+                'models' => $models,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Per-cinema card: devices installed (from the overview) and how many
+     * incidents are open there right now.
+     *
+     * @param  array<string, mixed>  $overview
+     * @param  list<array<string, mixed>>  $openRows
+     * @return list<array{nm: string, dev: int, open: int, st: string}>
+     */
+    private function wallSites(array $overview, array $openRows): array
+    {
+        $fold = fn (string $s): string => Str::lower(Str::ascii(trim($s)));
+
+        $openBySite = [];
+        foreach ($openRows as $r) {
+            $site = (string) ($r['site'] ?? '');
+            if ($site === '') {
+                continue;
+            }
+            $openBySite[$fold($site)] = ($openBySite[$fold($site)] ?? 0) + 1;
+        }
+
+        $out = [];
+        foreach ($overview['sites'] ?? [] as $s) {
+            $open = (int) ($openBySite[$fold((string) $s['site'])] ?? 0);
+            $out[] = [
+                'nm' => (string) $s['site'],
+                'dev' => (int) array_sum(array_map('intval', $s['counts'] ?? [])),
+                'open' => $open,
+                'st' => $open >= 3 ? 'crit' : ($open === 2 ? 'serious' : ($open === 1 ? 'warn' : 'ok')),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Incidents and cancelled shows per month (Jan–Dec) for the chart.
+     *
+     * @param  array<string, mixed>  $k  IncidentKpiService::build() result
+     * @return list<array{m: int, incidents: int, cancels: int}>
+     */
+    private function wallMonthly(array $k): array
+    {
+        $out = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $out[] = [
+                'm' => $m,
+                'incidents' => (int) ($k['months'][$m]['incidents'] ?? 0),
+                'cancels' => (int) ($k['months'][$m]['cancelled'] ?? 0),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Models with the most incidents in the last 90 days.
+     *
+     * @return list<array{nm: string, n: int}>
+     */
+    private function wallFailModels(DeviceFailureReportService $failures, Carbon $now): array
+    {
+        return array_map(
+            fn (array $r): array => [
+                'nm' => (string) ($r['model_name'] ?: '(Không rõ model)'),
+                'n' => (int) $r['incident_count'],
+            ],
+            $failures->byModel($now->copy()->subDays(90), $now, 6)
+        );
+    }
+
+    /**
+     * Certificates expiring soonest.
+     *
+     * @param  array<string, mixed>  $report  CertificateReportService::report() result
+     * @return list<array{dev: string, days: int}>
+     */
+    private function wallCerts(array $report): array
+    {
+        return array_map(function (array $r): array {
+            $where = trim(((string) $r['site']).($r['hall'] !== '' ? ' Hall '.$r['hall'] : ''));
+            $dev = trim(((string) $r['model']).($where !== '' ? ' · '.$where : ''));
+
+            return [
+                'dev' => $dev !== '' ? $dev : (string) $r['name'],
+                'days' => (int) $r['days_left'],
+            ];
+        }, array_slice($report['rows'], 0, 10));
+    }
+
+    /**
+     * Models with the most devices already past their end-of-life date.
+     *
+     * @return list<array{dev: string, note: string, lvl: string}>
+     */
+    private function wallEol(Carbon $now): array
+    {
+        $assets = Asset::query()
+            ->whereNotNull('asset_eol_date')
+            ->whereDate('asset_eol_date', '<', $now->toDateString())
+            ->with('model:id,name')
+            ->get(['id', 'model_id', 'asset_eol_date']);
+
+        $byModel = [];
+        foreach ($assets as $asset) {
+            $name = (string) ($asset->model?->name ?? '(Không rõ model)');
+            $byModel[$name] = ($byModel[$name] ?? 0) + 1;
+        }
+        arsort($byModel);
+
+        $out = [];
+        foreach (array_slice($byModel, 0, 6, true) as $name => $count) {
+            $out[] = [
+                'dev' => $name,
+                'note' => $count.' thiết bị quá EOL',
+                'lvl' => $count >= 10 ? 'crit' : ($count >= 5 ? 'serious' : 'warn'),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Spare-part inventory: from the budget app when it is configured,
+     * otherwise summed from Snipe-IT components + consumables.
+     *
+     * @return array{items: int, value: float, source: string}
+     */
+    private function wallSpare(BudgetAppClient $budget): array
+    {
+        if ($budget->isEnabled()) {
+            try {
+                $value = 0.0;
+                $parts = $budget->allParts();
+                foreach ($parts as $part) {
+                    $value += (float) ($part['stock'] ?? 0) * (float) ($part['price'] ?? 0);
+                }
+
+                return ['items' => count($parts), 'value' => $value, 'source' => 'budget'];
+            } catch (\Throwable $e) {
+                Log::warning('Wall: không lấy được tồn kho budget app. '.$e->getMessage());
+            }
+        }
+
+        $sum = function (string $table): array {
+            $row = DB::table($table)
+                ->whereNull('deleted_at')
+                ->selectRaw('COUNT(*) as items, COALESCE(SUM(qty * COALESCE(purchase_cost, 0)), 0) as value')
+                ->first();
+
+            return ['items' => (int) ($row->items ?? 0), 'value' => (float) ($row->value ?? 0)];
+        };
+        $components = $sum('components');
+        $consumables = $sum('consumables');
+
+        return [
+            'items' => $components['items'] + $consumables['items'],
+            'value' => $components['value'] + $consumables['value'],
+            'source' => 'snipeit',
+        ];
+    }
+
+    /**
+     * Most recent incidents (not planned maintenance) for the ticker.
+     *
+     * @param  list<array<string, mixed>>  $rows  decorated incident rows
+     * @return list<array{t: string, c: string, d: string, s: string}>
+     */
+    private function wallFeed(array $rows): array
+    {
+        $sorted = $rows;
+        usort($sorted, fn (array $a, array $b): int => ($b['start_at'] ?? null) <=> ($a['start_at'] ?? null));
+
+        $out = [];
+        foreach ($sorted as $r) {
+            if (! empty($r['is_maintenance'])) {
+                continue;
+            }
+            $start = $r['start_at'] ?? null;
+            $where = trim(((string) ($r['site'] ?? '')).(($r['hall'] ?? '') !== '' ? ' '.$r['hall_label'] : ''));
+            $out[] = [
+                't' => $start instanceof Carbon ? $start->format('d/m H:i') : '',
+                'c' => $where !== '' ? $where : '(chưa rõ rạp)',
+                'd' => (string) ($r['name'] ?? ''),
+                's' => ! empty($r['done']) ? 'done' : 'open',
+            ];
+            if (count($out) >= 8) {
+                break;
+            }
+        }
+
+        return $out;
     }
 }

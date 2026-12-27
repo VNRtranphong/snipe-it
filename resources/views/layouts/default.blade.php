@@ -611,6 +611,14 @@
                                 </ul>
                             </li>
 
+                            {{-- Màn hình giám sát (wall) cho TV 4K – mở tab mới để bật toàn màn hình --}}
+                            <li>
+                                <a href="{{ route('incident-reports.wall') }}" target="_blank" rel="noopener">
+                                    <i class="fas fa-tv fa-fw" aria-hidden="true"></i>
+                                    <span>Màn hình giám sát</span>
+                                </a>
+                            </li>
+
                             {{-- Ngân sách & Chi phí: separate app on port 8080 of the same host (same target as the top-bar icon from budget-link.blade.php) --}}
                             <li>
                                 <a href="{{ 'http://'.request()->getHost().':8080/' }}">
