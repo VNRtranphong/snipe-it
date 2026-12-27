@@ -1012,9 +1012,9 @@ class IncidentReportsController extends Controller
             'light_sources' => $this->wallLightSources(),
             'sites' => $this->wallSites($overview, $openRows),
             'monthly' => $this->wallMonthly($k),
-            'fail_models' => $this->wallFailParts($now),
+            'fail_parts' => $this->wallFailParts($now),
+            'fail_models' => $this->wallFailModels($failures, $now),
             'certs' => $this->wallCerts($certReport),
-            'eol' => $this->wallEol($now),
             'spare' => $this->wallSpare($budget),
             'feed' => $this->wallFeed($rows),
         ];
@@ -1166,59 +1166,53 @@ class IncidentReportsController extends Controller
     }
 
     /**
-     * Parts that fail most, from the "Vật tư" (incident_materials) text logged
-     * on each incident in the last 90 days. The free-text value is split on
-     * commas/semicolons/slashes/newlines and grouped case-insensitively, so a
-     * part counts once per incident however it was combined with others.
+     * Parts that fail most, grouped by the incident's Maintenance Type (the
+     * managed list: Card CCB, SMPS, BackPlane, Board màu DMD…), last 90 days.
+     * Planned-maintenance types (bảo trì / bảo dưỡng / vệ sinh …) are left out.
      *
      * @return list<array{nm: string, n: int}>
      */
     private function wallFailParts(Carbon $now): array
     {
-        $rows = DB::table('maintenances')
-            ->where('item_type', Asset::class)
-            ->whereNull('deleted_at')
-            ->whereBetween('start_date', [$now->copy()->subDays(90), $now])
-            ->whereNotNull('incident_materials')
-            ->where('incident_materials', '<>', '')
-            ->pluck('incident_materials');
-
-        $counts = [];
-        $display = [];
-        foreach ($rows as $raw) {
-            foreach ($this->splitMaterials((string) $raw) as $key => $label) {
-                $counts[$key] = ($counts[$key] ?? 0) + 1;
-                $display[$key] ??= $label;
-            }
-        }
-        arsort($counts);
+        $rows = DB::table('maintenances as m')
+            ->join('maintenance_types as mt', 'mt.id', '=', 'm.maintenance_type_id')
+            ->where('m.item_type', Asset::class)
+            ->whereNull('m.deleted_at')
+            ->whereBetween('m.start_date', [$now->copy()->subDays(90), $now])
+            ->groupBy('mt.id', 'mt.name')
+            ->select(['mt.name', DB::raw('COUNT(*) as n')])
+            ->orderByDesc('n')
+            ->get();
 
         $out = [];
-        foreach (array_slice($counts, 0, 6, true) as $key => $n) {
-            $out[] = ['nm' => $display[$key], 'n' => $n];
+        foreach ($rows as $row) {
+            $name = (string) $row->name;
+            if (preg_match('/\b(maintenance|bao tri|bao duong|dinh ky|ve sinh|preventive)\b/', Str::lower(Str::ascii($name)))) {
+                continue; // loại bảo trì/bảo dưỡng không phải part hỏng
+            }
+            $out[] = ['nm' => $name, 'n' => (int) $row->n];
+            if (count($out) >= 6) {
+                break;
+            }
         }
 
         return $out;
     }
 
     /**
-     * Split one incident's "Vật tư" text into distinct parts, de-duplicated
-     * within the incident.
+     * Asset models with the most incidents in the last 90 days.
      *
-     * @return array<string, string> lowercase key => display label
+     * @return list<array{nm: string, n: int}>
      */
-    private function splitMaterials(string $raw): array
+    private function wallFailModels(DeviceFailureReportService $failures, Carbon $now): array
     {
-        $out = [];
-        foreach (preg_split('/[,;\/\r\n]+/u', $raw) ?: [] as $piece) {
-            $label = trim((string) preg_replace('/\s+/u', ' ', $piece));
-            if (mb_strlen($label) < 2) {
-                continue;
-            }
-            $out[mb_strtolower($label)] = $label;
-        }
-
-        return $out;
+        return array_map(
+            fn (array $r): array => [
+                'nm' => (string) ($r['model_name'] ?: '(Không rõ model)'),
+                'n' => (int) $r['incident_count'],
+            ],
+            $failures->byModel($now->copy()->subDays(90), $now, 6)
+        );
     }
 
     /**
@@ -1237,40 +1231,9 @@ class IncidentReportsController extends Controller
                 'dev' => $dev !== '' ? $dev : (string) $r['name'],
                 'days' => (int) $r['days_left'],
             ];
-        }, array_slice($report['rows'], 0, 10));
+        }, array_slice($report['rows'], 0, 8));
     }
 
-    /**
-     * Models with the most devices already past their end-of-life date.
-     *
-     * @return list<array{dev: string, note: string, lvl: string}>
-     */
-    private function wallEol(Carbon $now): array
-    {
-        $assets = Asset::query()
-            ->whereNotNull('asset_eol_date')
-            ->whereDate('asset_eol_date', '<', $now->toDateString())
-            ->with('model:id,name')
-            ->get(['id', 'model_id', 'asset_eol_date']);
-
-        $byModel = [];
-        foreach ($assets as $asset) {
-            $name = (string) ($asset->model?->name ?? '(Không rõ model)');
-            $byModel[$name] = ($byModel[$name] ?? 0) + 1;
-        }
-        arsort($byModel);
-
-        $out = [];
-        foreach (array_slice($byModel, 0, 6, true) as $name => $count) {
-            $out[] = [
-                'dev' => $name,
-                'note' => $count.' thiết bị quá EOL',
-                'lvl' => $count >= 10 ? 'crit' : ($count >= 5 ? 'serious' : 'warn'),
-            ];
-        }
-
-        return $out;
-    }
 
     /**
      * Spare-part inventory: from the budget app when it is configured,

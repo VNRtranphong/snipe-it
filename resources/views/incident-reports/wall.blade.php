@@ -68,6 +68,16 @@
   .dtype .top b{margin-left:auto;font-size:1.7rem;font-weight:800;color:var(--accent)}
   .dtype .mdl{display:flex;justify-content:space-between;font-size:.9rem;color:var(--muted);padding:.12rem 0}
   .dtype .mdl span:last-child{color:var(--ink);font-weight:600}
+  .donutwrap{display:flex;align-items:center;gap:.9rem;padding:.2rem 0 .3rem}
+  .donut{width:9.5rem;height:9.5rem;flex:none}
+  .dleg{flex:1;min-width:0}
+  .dlg{display:flex;align-items:center;gap:.5rem;padding:.28rem 0}
+  .dlg .sw{width:.95rem;height:.95rem;border-radius:.25rem;flex:none}
+  .dlg .meta{flex:1;min-width:0}
+  .dlg .nm{font-weight:700;font-size:1.02rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dlg .dmini{color:var(--faint);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dlg b{font-weight:800;font-size:1.35rem}
+  .dlg .pc{color:var(--muted);font-size:.92rem;width:2.8rem;text-align:right}
 
   .sites{display:grid;grid-template-columns:repeat(2,1fr);gap:.45rem}
   .site{background:var(--surface2);border:1px solid var(--line);border-left:.4rem solid var(--ok);border-radius:.55rem;padding:.55rem .7rem;display:flex;align-items:center;gap:.6rem}
@@ -152,11 +162,12 @@
     <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
     <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
       <div class="body"><div class="chart" id="chart"></div><div class="ystat" id="ystat"></div></div></div>
-    <div class="panel"><h2>🔧 Part hay hỏng <span class="tag">90 ngày</span></h2><div class="body" id="fails"></div></div>
     <div class="panel split">
-      <section><h3>📦 Kho spare part <span class="tag" id="spareTag"></span></h3><div class="body"><div class="spare" id="spare"></div></div></section>
-      <section><h3>♻️ Thiết bị quá EOL <span class="tag" id="eolTag"></span></h3><div class="body" id="eol"></div></section>
+      <section><h3>🔧 Part hay hỏng <span class="tag">loại bảo trì · 90 ngày</span></h3><div class="body" id="fails"></div></section>
+      <section><h3>🖥️ Model hay hỏng <span class="tag">90 ngày</span></h3><div class="body" id="failm"></div></section>
     </div>
+    <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
+      <div class="body"><div class="spare" id="spare"></div></div></div>
   </section>
 
   <footer class="foot">
@@ -180,6 +191,42 @@ const pad = x => String(x).padStart(2,"0");
 
 function certClass(d){ return d<=7?"crit":d<=14?"serious":d<=30?"warn":"ok"; }
 const stOrder = {crit:0,serious:1,warn:2,ok:3};
+
+function renderBars(id, list){
+  const el=$(id); if(!el) return;
+  const arr=list||[];
+  const mx=Math.max(1, ...arr.map(f=>f.n||0));
+  el.innerHTML = arr.map(f=>`<div class="bar"><div class="t"><b>${esc(f.nm)}</b><span>${f.n} sự cố</span></div>
+    <div class="track"><div class="fill" style="width:${Math.round((f.n||0)/mx*100)}%"></div></div></div>`).join("")
+    || `<div class="row"><div class="meta"><span>Không có dữ liệu 90 ngày.</span></div></div>`;
+}
+
+function renderDeviceTypes(types){
+  const el=$("dtypes"); if(!el) return;
+  const arr=types||[];
+  if(!arr.length){ el.innerHTML=`<div class="row"><div class="meta"><span>Chưa có category Projector/Server/Processor.</span></div></div>`; return; }
+  const colors=['#4f8cf0','#a07cf0','#e0a93f','#36c46b','#ef6d6d'];
+  const total=arr.reduce((a,t)=>a+(t.count||0),0);
+  const R=52, C=2*Math.PI*R, cx=70, cy=70, sw=22;
+  let off=0;
+  const segs=arr.map((t,i)=>{
+    const len=total?((t.count||0)/total)*C:0;
+    const s=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${colors[i%colors.length]}" stroke-width="${sw}" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
+    off+=len; return s;
+  }).join("");
+  const legend=arr.map((t,i)=>{
+    const pct=total?Math.round((t.count||0)/total*100):0;
+    const top=(t.models&&t.models[0])?`<div class="dmini">${esc(t.models[0].model)} · ${t.models[0].n}</div>`:"";
+    return `<div class="dlg"><span class="sw" style="background:${colors[i%colors.length]}"></span>
+      <div class="meta"><div class="nm">${t.ic||''} ${esc(t.type)}</div>${top}</div>
+      <b class="num">${t.count||0}</b><span class="pc">${pct}%</span></div>`;
+  }).join("");
+  el.innerHTML=`<div class="donutwrap">
+    <svg viewBox="0 0 140 140" class="donut"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="${sw}"/>${segs}
+      <text x="70" y="68" text-anchor="middle" fill="var(--ink)" font-size="27" font-weight="800">${total}</text>
+      <text x="70" y="87" text-anchor="middle" fill="var(--muted)" font-size="11">thiết bị</text></svg>
+    <div class="dleg">${legend}</div></div>`;
+}
 
 function renderLightSources(ls){
   const el = $("lightsrc"); if(!el) return;
@@ -216,11 +263,8 @@ function render(d){
   $("kpis").innerHTML = kpis.map(t => `<div class="kpi ${t.cls}"><div class="ic">${t.ic}</div>
     <div class="lab">${t.lab}</div><div class="val num">${esc(t.val)}</div><div class="sub">${esc(t.sub)}</div></div>`).join("");
 
-  // device types
-  $("dtypes").innerHTML = (d.device_types||[]).map(t => `<div class="dtype">
-    <div class="top"><span>${t.ic||"🖥️"}</span><span class="nm">${esc(t.type)}</span><b class="num">${t.count||0}</b></div>
-    ${(t.models||[]).map(m=>`<div class="mdl"><span>${esc(m.model)}</span><span class="num">${m.n}</span></div>`).join("")}</div>`).join("")
-    || `<div class="row"><div class="meta"><span>Chưa có category Projector/Server/Processor.</span></div></div>`;
+  // device types (donut)
+  renderDeviceTypes(d.device_types);
   renderLightSources(d.light_sources);
 
   // sites
@@ -251,12 +295,9 @@ function render(d){
     <div class="s"><b class="num" style="color:var(--serious)">${k.cancels_year||0}</b><small>suất hủy cả năm</small></div>
     <div class="s"><b class="num" style="color:var(--ok)">${pct}</b><small>đã dùng / cam kết</small></div>`;
 
-  // fail models
-  const fm = (d.fail_models||[]);
-  const fmx = Math.max(1, ...fm.map(f=>f.n||0));
-  $("fails").innerHTML = fm.map(f=>`<div class="bar"><div class="t"><b>${esc(f.nm)}</b><span>${f.n} sự cố</span></div>
-    <div class="track"><div class="fill" style="width:${Math.round((f.n||0)/fmx*100)}%"></div></div></div>`).join("")
-    || `<div class="row"><div class="meta"><span>Không có sự cố trong 90 ngày.</span></div></div>`;
+  // hay hỏng: theo part (maintenance type) + theo model
+  renderBars("fails", d.fail_parts);
+  renderBars("failm", d.fail_models);
 
   // spare
   const sp = d.spare||{};
@@ -264,12 +305,6 @@ function render(d){
   $("spare").innerHTML = `<div class="big"><b class="num">${(sp.items||0).toLocaleString('vi-VN')}</b><small>món vật tư</small></div>
     <div class="big val"><b class="num">${vnd(sp.value)}</b><small>tổng giá trị tồn</small></div>`;
 
-  // eol
-  const eol = d.eol||[];
-  $("eolTag").textContent = eol.reduce((a,e)=>a+(parseInt(e.note)||0),0) + " thiết bị";
-  $("eol").innerHTML = eol.map(e=>`<div class="row"><div class="chip ${e.lvl}">EOL</div>
-    <div class="meta"><b>${esc(e.dev)}</b><span>${esc(e.note)}</span></div></div>`).join("")
-    || `<div class="row"><div class="meta"><span>Không có thiết bị quá EOL.</span></div></div>`;
 
   // feed
   const feed = (d.feed||[]);
