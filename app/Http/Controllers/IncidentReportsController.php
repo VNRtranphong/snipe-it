@@ -1012,7 +1012,7 @@ class IncidentReportsController extends Controller
             'light_sources' => $this->wallLightSources(),
             'sites' => $this->wallSites($overview, $openRows),
             'monthly' => $this->wallMonthly($k),
-            'fail_models' => $this->wallFailModels($failures, $now),
+            'fail_models' => $this->wallFailParts($now),
             'certs' => $this->wallCerts($certReport),
             'eol' => $this->wallEol($now),
             'spare' => $this->wallSpare($budget),
@@ -1166,19 +1166,59 @@ class IncidentReportsController extends Controller
     }
 
     /**
-     * Models with the most incidents in the last 90 days.
+     * Parts that fail most, from the "Vật tư" (incident_materials) text logged
+     * on each incident in the last 90 days. The free-text value is split on
+     * commas/semicolons/slashes/newlines and grouped case-insensitively, so a
+     * part counts once per incident however it was combined with others.
      *
      * @return list<array{nm: string, n: int}>
      */
-    private function wallFailModels(DeviceFailureReportService $failures, Carbon $now): array
+    private function wallFailParts(Carbon $now): array
     {
-        return array_map(
-            fn (array $r): array => [
-                'nm' => (string) ($r['model_name'] ?: '(Không rõ model)'),
-                'n' => (int) $r['incident_count'],
-            ],
-            $failures->byModel($now->copy()->subDays(90), $now, 6)
-        );
+        $rows = DB::table('maintenances')
+            ->where('item_type', Asset::class)
+            ->whereNull('deleted_at')
+            ->whereBetween('start_date', [$now->copy()->subDays(90), $now])
+            ->whereNotNull('incident_materials')
+            ->where('incident_materials', '<>', '')
+            ->pluck('incident_materials');
+
+        $counts = [];
+        $display = [];
+        foreach ($rows as $raw) {
+            foreach ($this->splitMaterials((string) $raw) as $key => $label) {
+                $counts[$key] = ($counts[$key] ?? 0) + 1;
+                $display[$key] ??= $label;
+            }
+        }
+        arsort($counts);
+
+        $out = [];
+        foreach (array_slice($counts, 0, 6, true) as $key => $n) {
+            $out[] = ['nm' => $display[$key], 'n' => $n];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Split one incident's "Vật tư" text into distinct parts, de-duplicated
+     * within the incident.
+     *
+     * @return array<string, string> lowercase key => display label
+     */
+    private function splitMaterials(string $raw): array
+    {
+        $out = [];
+        foreach (preg_split('/[,;\/\r\n]+/u', $raw) ?: [] as $piece) {
+            $label = trim((string) preg_replace('/\s+/u', ' ', $piece));
+            if (mb_strlen($label) < 2) {
+                continue;
+            }
+            $out[mb_strtolower($label)] = $label;
+        }
+
+        return $out;
     }
 
     /**

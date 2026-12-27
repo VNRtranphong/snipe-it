@@ -152,7 +152,7 @@
     <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
     <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
       <div class="body"><div class="chart" id="chart"></div><div class="ystat" id="ystat"></div></div></div>
-    <div class="panel"><h2>🔧 Model hay hỏng <span class="tag">90 ngày</span></h2><div class="body" id="fails"></div></div>
+    <div class="panel"><h2>🔧 Part hay hỏng <span class="tag">90 ngày</span></h2><div class="body" id="fails"></div></div>
     <div class="panel split">
       <section><h3>📦 Kho spare part <span class="tag" id="spareTag"></span></h3><div class="body"><div class="spare" id="spare"></div></div></section>
       <section><h3>♻️ Thiết bị quá EOL <span class="tag" id="eolTag"></span></h3><div class="body" id="eol"></div></section>
