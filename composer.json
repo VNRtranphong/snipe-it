@@ -57,7 +57,7 @@
     "nesbot/carbon": "^3.0",
     "nunomaduro/collision": "^8.1",
     "okvpn/clock-lts": "^1.0",
-    "onelogin/php-saml": "^3.4",
+    "onelogin/php-saml": "^4.6",
     "onnov/detect-encoding": "^2.0",
     "osa-eg/laravel-teams-notification": "^2.1",
     "paragonie/constant_time_encoding": "^2.3",
@@ -82,7 +82,6 @@
   },
   "require-dev": {
     "barryvdh/laravel-ide-helper": "^3.7",
-    "brianium/paratest": "^7.8",
     "fruitcake/laravel-debugbar": "^4.0",
     "larastan/larastan": "^3.0",
     "laravel/boost": "^2.10",
@@ -91,9 +90,11 @@
     "mockery/mockery": "^1.4",
     "nunomaduro/phpinsights": "^2.11",
     "pdepend/pdepend": "^3.1",
+    "pestphp/pest": "^3.8",
+    "pestphp/pest-plugin-drift": "^3.0",
+    "pestphp/pest-plugin-laravel": "^3.2",
     "php-mock/php-mock-phpunit": "^2.10",
     "phpmd/phpmd": "3.*",
-    "phpunit/phpunit": "^11.0",
     "squizlabs/php_codesniffer": "^3.5"
   },
   "conflict": {
@@ -127,7 +128,8 @@
     ],
     "psr-4": {
       "App\\": "app/",
-      "Tests\\": "tests/"
+      "Tests\\": "tests/",
+      "SnipeIt\\PhpStan\\": "tools/phpstan/"
     }
   },
   "scripts": {
@@ -139,8 +141,8 @@
     "post-create-project-cmd": [
       "php artisan key:generate"
     ],
-    "coverage:herd:clover": "herd coverage vendor/bin/phpunit --coverage-clover tests/coverage/clover.xml",
-    "coverage:herd:html": "herd coverage vendor/bin/phpunit --coverage-html tests/coverage/html",
+    "coverage:herd:clover": "herd coverage vendor/bin/pest --coverage-clover tests/coverage/clover.xml",
+    "coverage:herd:html": "herd coverage vendor/bin/pest --coverage-html tests/coverage/html",
     "analyse": [
       "@analyse:phpstan",
       "@analyse:phpmd"
@@ -166,6 +168,7 @@
     },
     "allow-plugins": {
       "dealerdirect/phpcodesniffer-composer-installer": true,
+      "pestphp/pest-plugin": true,
       "php-http/discovery": true
     }
   }

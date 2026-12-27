@@ -28,7 +28,8 @@ class CheckoutComponentTool extends Tool
 
     public function handle(Request $request): ResponseFactory
     {
-        if ($denied = $this->scopeDenied(McpScope::Checkout)) {
+        $denied = $this->scopeDenied(McpScope::Checkout);
+        if ($denied) {
             return $denied;
         }
 
@@ -64,6 +65,15 @@ class CheckoutComponentTool extends Tool
 
         $asset = Asset::find($request->get('asset_id'));
 
+        if (! $asset) {
+            return Response::make(Response::error(trans('mcp.asset_not_found')));
+        }
+
+        // FMCS target-side gate. Mirrors the REST / web paths.
+        if (! $component->canCheckoutTo($asset)) {
+            return Response::make(Response::error(trans('general.error_user_company')));
+        }
+
         // Re-fetch the parent row under lockForUpdate inside a
         // transaction and revalidate stock against the locked snapshot.
         // Matches Api/ComponentsController::checkout.
@@ -75,7 +85,7 @@ class CheckoutComponentTool extends Tool
                 ));
             }
 
-            $component->assets()->attach($component->id, [
+            $locked->assets()->attach($locked->id, [
                 'component_id' => $component->id,
                 'created_at' => Carbon::now(),
                 'assigned_qty' => $qty,
@@ -86,7 +96,7 @@ class CheckoutComponentTool extends Tool
 
             $pivotId = $component->assets()->wherePivot('asset_id', $asset->id)->latest('components_assets.created_at')->first()?->pivot->id;
 
-            $component->logCheckout($request->get('note'), $asset, null, [], $qty);
+            $locked->logCheckout($request->get('note'), $asset, null, $qty);
 
             return $this->structuredResponse(
                 trans('mcp.component_checked_out', ['name' => $component->name, 'asset_tag' => $asset->asset_tag]),

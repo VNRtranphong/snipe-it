@@ -94,6 +94,54 @@ class OffboardUserToolTest extends TestCase
         $this->assertNull($location->fresh()->manager_id);
     }
 
+    public function test_managed_user_cleanup_writes_an_update_action_log()
+    {
+        // The manager_id cleanup must go through per-row save() rather
+        // than a bulk mass-update, so the Loggable observer fires and
+        // the audit trail records that the row was mutated as part of
+        // the offboarding. A silent mass-update would null the pointer
+        // with no trace.
+        $manager = User::factory()->create(['username' => 'themanager']);
+        $report = User::factory()->create(['manager_id' => $manager->id]);
+
+        $this->handle(['username' => 'themanager', 'dry_run' => false]);
+
+        $this->assertDatabaseHas('action_logs', [
+            'item_type' => User::class,
+            'item_id' => $report->id,
+            'action_type' => 'update',
+        ]);
+    }
+
+    public function test_managed_location_cleanup_writes_an_update_action_log()
+    {
+        $manager = User::factory()->create(['username' => 'themanager']);
+        $location = Location::factory()->create(['manager_id' => $manager->id]);
+
+        $this->handle(['username' => 'themanager', 'dry_run' => false]);
+
+        $this->assertDatabaseHas('action_logs', [
+            'item_type' => Location::class,
+            'item_id' => $location->id,
+            'action_type' => 'update',
+        ]);
+    }
+
+    public function test_demo_lock_blocks_offboard_for_authorized_actor(): void
+    {
+        // Actor normally holds delete + canEditAuthFields on the target,
+        // so the demo denial surfaces the demo-mode message rather than
+        // the generic not-found probe-safe response.
+        config()->set('app.lock_passwords', true);
+
+        $user = User::factory()->create(['username' => 'leaver']);
+
+        $response = $this->handle(['username' => 'leaver', 'dry_run' => false])->responses()->first();
+
+        $this->assertTrue($response->isError());
+        $this->assertNull($user->fresh()->deleted_at);
+    }
+
     public function test_execute_soft_deletes_the_user()
     {
         $user = User::factory()->create(['username' => 'leaver']);

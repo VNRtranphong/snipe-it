@@ -21,6 +21,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Throwable;
 
 /**
@@ -40,6 +41,7 @@ use Throwable;
 #[Name('delete_user')]
 #[Title('Delete User')]
 #[Description('Soft-delete one user by identifier, several by identifier array, or many by filter. User(s) must have no assigned assets, licenses, accessories, or consumables. Filter and array shapes default to dry_run=true for preview-first safety.')]
+#[IsDestructive]
 class DeleteUserTool extends Tool
 {
     use ResolvesForeignKeyByName;
@@ -101,6 +103,14 @@ class DeleteUserTool extends Tool
 
         if ($shape === 'single') {
             return $this->handleSingle($request);
+        }
+
+        // Bulk and filter shapes are destructive no matter which target
+        // row is hit, so the demo lock is a whole-operation gate here.
+        // The single path checks this per-target after the probe-safe
+        // denial merge.
+        if (! Gate::allows('editableOnDemo')) {
+            return Response::make(Response::error(trans('general.feature_disabled')));
         }
 
         $request->merge($this->resolveForeignKeys($request));
@@ -194,6 +204,13 @@ class DeleteUserTool extends Tool
         // / emails exist.
         if (! $user || ! Gate::allows('delete', $user) || ! Gate::allows('canEditAuthFields', $user)) {
             return Response::make(Response::error(trans('general.generic_model_not_found', ['model' => trans('general.user')])));
+        }
+
+        // Caller has the normal perms, so no information-disclosure risk
+        // in telling them specifically that the demo lock is what's
+        // blocking the delete.
+        if (! Gate::allows('editableOnDemo')) {
+            return Response::make(Response::error(trans('general.feature_disabled')));
         }
 
         if ($user->id === auth()->id()) {

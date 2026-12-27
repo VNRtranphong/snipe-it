@@ -117,8 +117,8 @@ class Maintenance extends SnipeModel implements CompanyableChild
         'checked_out_to_id',
         'checked_out_to_type',
         'responsible_party_id',
-        'completed_at',
-        'completed_by',
+        // completed_at / completed_by intentionally excluded. Completion
+        // state is written via direct assignment.
     ];
 
     use Searchable;

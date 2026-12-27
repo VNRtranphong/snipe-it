@@ -21,6 +21,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use RuntimeException;
 use Throwable;
 
@@ -49,6 +50,7 @@ use Throwable;
 #[Name('offboard_user')]
 #[Title('Offboard User')]
 #[Description('Atomically offboard a user: preview or execute check-in of every assigned asset/accessory/license seat, clear manager references on dependent users and locations, and deactivate the account. Defaults to dry_run so no changes are made without explicit confirmation.')]
+#[IsDestructive]
 class OffboardUserTool extends Tool
 {
     use SnipeMcpTool;
@@ -113,6 +115,13 @@ class OffboardUserTool extends Tool
         // which ones belong to admins / superusers.
         if (! $user || ! Gate::allows('delete', $user) || ! Gate::allows('canEditAuthFields', $user)) {
             return Response::make(Response::error(trans('mcp.user_not_found')));
+        }
+
+        // Caller has the normal perms, so no information-disclosure risk
+        // in telling them specifically that the demo lock is what's
+        // blocking the offboard.
+        if (! Gate::allows('editableOnDemo')) {
+            return Response::make(Response::error(trans('general.feature_disabled')));
         }
 
         // Cross-company guard. The target user resolution + Gate check
@@ -284,8 +293,34 @@ class OffboardUserTool extends Tool
                     event(new CheckoutableCheckedIn($seat, $user, $actor, $note));
                 }
 
-                User::whereIn('id', $managedUsers->pluck('id'))->update(['manager_id' => null]);
-                Location::whereIn('id', $managedLocations->pluck('id'))->update(['manager_id' => null]);
+                // Per-row saves instead of a bulk mass-update so model
+                // events (Loggable updated action log, observers) fire
+                // for each manager_id change and the audit trail reflects
+                // what actually happened to each row. Re-fetch under the
+                // lock in case another transaction already nulled the
+                // pointer or pointed it elsewhere between preview and
+                // commit.
+                foreach ($managedUsers as $previewed) {
+                    $managed = User::whereKey($previewed->id)->lockForUpdate()->first();
+                    if (! $managed || (int) $managed->manager_id !== $user->id) {
+                        continue;
+                    }
+                    $managed->manager_id = null;
+                    if (! $managed->save()) {
+                        $failures[] = "managed user {$managed->id}: manager cleanup failed";
+                    }
+                }
+
+                foreach ($managedLocations as $previewed) {
+                    $managed = Location::whereKey($previewed->id)->lockForUpdate()->first();
+                    if (! $managed || (int) $managed->manager_id !== $user->id) {
+                        continue;
+                    }
+                    $managed->manager_id = null;
+                    if (! $managed->save()) {
+                        $failures[] = "managed location {$managed->id}: manager cleanup failed";
+                    }
+                }
 
                 if (! $user->delete()) {
                     $failures[] = 'user soft-delete failed';

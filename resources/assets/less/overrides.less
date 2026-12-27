@@ -1364,12 +1364,12 @@ th.text-right.text-padding-number-footer-cell {
 }
 
 code.single-line {
-  white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
+  display: inline-block;
   max-width: 400px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
 p.monospace, span.monospace {
@@ -1666,6 +1666,20 @@ Radio toggle styles for permission settings and check/uncheck all
 .modal-body {
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+// Override Bootstrap 3's .label { display: inline } so that long labels in the
+// file upload modal don't get cut off when they wrap to a second line.
+.modal-body .label {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: baseline;
+  margin: 3px 2px 3px 0;
+  line-height: 1.4;
+  text-align: left;
 }
 
 // Set overflow info-panel rows on detail pages, so they don't

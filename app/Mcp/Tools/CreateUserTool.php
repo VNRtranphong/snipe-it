@@ -9,8 +9,8 @@ use App\Models\Company;
 use App\Models\Department;
 use App\Models\Group;
 use App\Models\Location;
-use App\Models\Setting;
 use App\Models\User;
+use App\Services\UserCompanyAssignmentGuard;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -36,7 +36,6 @@ class CreateUserTool extends Tool
      * @var list<array{0: string, 1: string, 2: class-string<\Illuminate\Database\Eloquent\Model>}>
      */
     protected array $foreignKeys = [
-        ['company_id', 'company_name', Company::class],
         ['department_id', 'department_name', Department::class],
         ['location_id', 'location_name', Location::class],
     ];
@@ -82,10 +81,15 @@ class CreateUserTool extends Tool
             return Response::make(Response::error($e->validator->errors()->first()));
         }
 
-        // Resolve the requested company before save
+        // Resolve the requested company memberships before save. The
+        // user-to-company relationship lives on the company_user pivot,
+        // so the MCP surface only exposes the plural company_ids payload.
         $requestedCompanyIds = [];
-        if (!empty($input['company_id'])) {
-            $requestedCompanyIds = [(int) $input['company_id']];
+        if ($request->has('company_ids')) {
+            $requestedCompanyIds = array_values(array_filter(array_map(
+                'intval',
+                (array) $request->get('company_ids'),
+            )));
         }
         $permittedCompanyIds = Company::getIdsForCurrentUser($requestedCompanyIds);
 
@@ -93,30 +97,18 @@ class CreateUserTool extends Tool
             return Response::make(Response::error(trans('admin/users/message.error.company_not_permitted')));
         }
 
-        // Mirror SaveUserRequest::withValidator floater gates so an MCP
-        // caller cannot mint an uncompanied account the REST and web paths
-        // would refuse. #19192 covers strict FMCS, #19200 covers floater-
-        // grant under null_company_is_floater.
-        if (empty($permittedCompanyIds)) {
-            $settings = Setting::getSettings();
-            $actor = auth()->user();
-            $creatorIsSuper = (bool) $actor?->isSuperUser();
-            $creatorHasCompanies = (bool) $actor?->companies()->exists();
-            $strictFmcs = $settings->full_multiple_companies_support && !$settings->null_company_is_floater;
-
-            if ($strictFmcs && !$creatorIsSuper && $creatorHasCompanies) {
-                return Response::make(Response::error(trans('validation.fmcs_company', ['attribute' => trans('general.company')])));
-            }
-
-            if (!$actor?->canGrantFloaterStatus()) {
-                return Response::make(Response::error(trans('admin/users/general.cannot_make_floater')));
-            }
+        // Floater-promotion gate via the central guard service so this
+        // path stays in lock-step with the web, REST, and UpdateUserTool
+        // equivalents. The sync method on User also asserts as a backstop.
+        $floaterReason = UserCompanyAssignmentGuard::reasonCannotAssign(auth()->user(), $permittedCompanyIds);
+        if ($floaterReason !== null) {
+            return Response::make(Response::error(trans($floaterReason, ['attribute' => trans('general.company')])));
         }
 
         // Validate the group-ids payload up front so the transaction below
         // is a straight-line succeed-or-rollback instead of needing to
         // unwind an already-saved user record.
-        if ($request->filled('group_ids') && !auth()->user()->isSuperUser()) {
+        if ($request->filled('group_ids') && ! auth()->user()->isSuperUser()) {
             return Response::make(Response::error(trans('mcp.superadmin_required_for_groups')));
         }
 
@@ -140,7 +132,7 @@ class CreateUserTool extends Tool
             &$errorMessage,
             &$groupIds
         ) {
-            if (!$user->save()) {
+            if (! $user->save()) {
                 $saveFailed = true;
                 $errorMessage = $user->getErrors()->first();
 
@@ -186,8 +178,7 @@ class CreateUserTool extends Tool
             'jobtitle' => $schema->string()->description('Job title'),
             'phone' => $schema->string()->description('Phone number'),
             'mobile' => $schema->string()->description('Mobile number'),
-            'company_id' => $schema->number()->description('Company ID (defaults to the authenticated user\'s company). Alternative: company_name.'),
-            'company_name' => $schema->string()->description('Company name. Resolved to an ID server-side.'),
+            'company_ids' => $schema->array()->description('Array of Company IDs the new user should belong to. Defaults to the authenticated user\'s companies. Example: [1, 3]'),
             'department_id' => $schema->number()->description('Department ID. Alternative: department_name.'),
             'department_name' => $schema->string()->description('Department name. Resolved to an ID server-side.'),
             'location_id' => $schema->number()->description('Location ID. Alternative: location_name.'),

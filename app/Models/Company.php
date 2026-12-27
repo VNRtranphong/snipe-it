@@ -58,6 +58,14 @@ final class Company extends SnipeModel
         'webhook_botname',
     ];
 
+    /**
+     * @return list<string>
+     */
+    protected function maskedLogFields(): array
+    {
+        return ['webhook_endpoint'];
+    }
+
     // Declare the rules for the model validation. The ExternalUrl rule
     // for webhook_endpoint is layered on in getRules() below because PHP
     // rejects `new` in a property-default array initializer.
@@ -70,7 +78,7 @@ final class Company extends SnipeModel
         'webhook_selected' => 'nullable|string|in:slack,general,google,microsoft',
         'webhook_channel' => 'nullable|string',
         'webhook_botname' => 'nullable|string|max:255',
-        'tag_color' => ['nullable', 'regex:/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/'],
+        'tag_color' => 'nullable|css_color',
     ];
 
     /**

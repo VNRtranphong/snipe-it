@@ -140,6 +140,7 @@ return [
     'archive_missing_review_status_id_help' => 'Optional. When the threshold is reached but the asset is still checked out to a user, asset, or location, flip to this status instead and keep the checkout intact so an admin can review. Leave blank to skip the change and log a warning for admins to review manually.',
     'archive_missing_actionlog_note' => 'Sync adapter \':adapter\' stopped returning this device for :count consecutive pull(s). Status set to \':status\'.',
     'archive_missing_sync_summary' => 'Auto-archive reconciled :reconciled link(s), :archived asset(s) marked, :flagged_for_review flagged for review, :skipped_confirm skipped by adapter confirmation, :skipped_checked_out held back (still checked out).',
+    'archive_missing_skipped_due_to_limit' => 'Auto-archive reconcile was skipped because this pull was limited to :limit record(s). Run an unlimited pull to reconcile missing links.',
 
     // Push dry-run + composite notes push
     'push_dry_run_label' => 'Dry-run push (log payloads, do not send)',
@@ -253,6 +254,8 @@ return [
     'intune_tenant_id_help' => 'Copy your Azure AD tenant\'s Directory (tenant) ID from Microsoft Entra admin center -> Overview.',
     'intune_client_id_help' => 'Register an application in Microsoft Entra ID -> App registrations, then copy the Application (client) ID. Grant the DeviceManagementManagedDevices.Read.All Microsoft Graph application permission for pull. Add DeviceManagementManagedDevices.ReadWrite.All to push composed notes back to Intune, and DeviceManagementConfiguration.Read.All to filter devices by scope tag name rather than ID. Admin consent is required.',
     'intune_client_secret_help' => 'Generate under your app registration -> Certificates & secrets -> New client secret. Copy the value immediately (Azure only shows it once).',
+    'intune_fetch_custom_attributes_label' => 'Fetch macOS custom attributes',
+    'intune_fetch_custom_attributes_help' => 'Requires Microsoft Graph DeviceManagementScripts.Read.All. Map values using Custom Extras with the source path customAttributes.<attribute name>.',
     'intune_extra_compliance_state' => 'Intune Compliance State',
     'intune_extra_enrolled_at' => 'Intune Enrolled At',
     'intune_extra_management_agent' => 'Intune Management Agent',
@@ -664,4 +667,9 @@ return [
     'netbox_extra_platform' => 'NetBox Platform',
     'netbox_extra_rack' => 'NetBox Rack',
     'netbox_extra_site' => 'NetBox Site',
+    'pdq_connect_api_token_help' => 'Create under your PDQ Connect org settings, then paste the generated API key here. Needs read access on devices (and groups:read if you plan to use per-group company mappings). The adapter pulls at 100 devices per page and honors PDQ Connect\'s 429 Retry-After header automatically, so a large fleet can sync in one pass without manual throttling.',
+    'pdq_connect_vendor_group_group' => 'Group',
+    'pdq_connect_extra_online' => 'PDQ Connect Online',
+    'pdq_connect_extra_public_ip' => 'PDQ Connect Public IP',
+    'pdq_connect_extra_last_boot' => 'PDQ Connect Last Boot',
 ];

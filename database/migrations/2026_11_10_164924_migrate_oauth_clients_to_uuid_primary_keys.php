@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -59,11 +58,30 @@ return new class extends Migration
             return;
         }
 
-        if ($driver !== 'mysql') {
+        if (! in_array($driver, ['mysql', 'mariadb'], true)) {
             return;
         }
 
         $prefix = DB::getTablePrefix();
+
+        // If `id` is already a string type, a prior (possibly partial)
+        // migration already did the bigint->uuid conversion. The body below
+        // assumes bigint source values and would (a) cast every
+        // existing UUID through `(int) $oldId` to 0, collapsing the
+        // idMap into a single [0 => latest-uuid] entry that stamps
+        // every row's id_uuid with the *same* value, and (b) attempt
+        // `MODIFY id BIGINT UNSIGNED NOT NULL` against a CHAR(36)
+        // column, which coerces every UUID to 0. This drops any
+        // stray `id_uuid` / `client_id_uuid` columns left
+        // from an interrupted run, and runs the legacy-secret hasher.
+        // Not actually sure how/why this would happen, but we were seeing
+        // failures in some installs.
+        if (!$this->oauthClientsIdIsStillInteger($prefix . 'oauth_clients')) {
+            $this->dropStrayUuidShadowColumns();
+            $this->hashLegacyClientSecrets();
+
+            return;
+        }
 
         DB::table('oauth_access_tokens')
             ->whereNotIn('client_id', fn ($q) => $q->select('id')->from('oauth_clients'))
@@ -147,6 +165,55 @@ return new class extends Migration
     }
 
     /**
+     * True when oauth_clients.id is still a pre-conversion integer
+     * type (bigint/int on an install where the bigint->uuid migration
+     * never ran or only ran partially). Reads INFORMATION_SCHEMA
+     * directly so the answer is unambiguous across MySQL and MariaDB
+     * variants instead of relying on Doctrine type inference.
+     */
+    private function oauthClientsIdIsStillInteger(string $tableName): bool
+    {
+        $row = DB::selectOne(
+            'SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS'
+            . ' WHERE TABLE_SCHEMA = DATABASE()'
+            . ' AND TABLE_NAME = ?'
+            . ' AND COLUMN_NAME = ?',
+            [$tableName, 'id']
+        );
+
+        if ($row === null) {
+            return false;
+        }
+
+        $dataType = strtolower((string) ($row->DATA_TYPE ?? $row->data_type ?? ''));
+
+        return in_array($dataType, ['bigint', 'int', 'integer', 'mediumint', 'smallint', 'tinyint'], true);
+    }
+
+    /**
+     * Drop any `id_uuid` / `client_id_uuid` shadow columns left behind
+     * by a prior interrupted run of this migration. Reached only from
+     * the already-converted branch above, where the real `id` /
+     * `client_id` columns are already CHAR(36) UUIDs and the shadows
+     * are just orphaned scaffolding.
+     */
+    private function dropStrayUuidShadowColumns(): void
+    {
+        if (Schema::hasColumn('oauth_clients', 'id_uuid')) {
+            Schema::table('oauth_clients', function (Blueprint $table) {
+                $table->dropColumn('id_uuid');
+            });
+        }
+        foreach (['oauth_access_tokens', 'oauth_auth_codes', 'oauth_personal_access_clients'] as $table) {
+            if (Schema::hasColumn($table, 'client_id_uuid')) {
+                Schema::table($table, function (Blueprint $t) {
+                    $t->dropColumn('client_id_uuid');
+                });
+            }
+        }
+    }
+
+    /**
      * Passport v13's Bridge\ClientRepository::validateClient bcrypt-verifies
      * the incoming client secret against oauth_clients.secret, so any
      * confidential OAuth client whose secret was stored as plaintext under
@@ -164,11 +231,18 @@ return new class extends Migration
      */
     private function hashLegacyClientSecrets(): void
     {
-        Artisan::call('passport:hash', ['--force' => true]);
-
+        // Inline the equivalent of `php artisan passport:hash --force`
         $hasher = app('hash');
         foreach (DB::table('oauth_clients')->whereNotNull('secret')->cursor() as $client) {
-            if ($hasher->check('', $client->secret)) {
+            $secret = $client->secret;
+            if (!$hasher->isHashed($secret) || $hasher->needsRehash($secret)) {
+                $secret = $hasher->make($secret);
+                DB::table('oauth_clients')->where('id', $client->id)->update(['secret' => $secret]);
+            }
+            // Null the secret back out on any row whose
+            // hash matches the empty string so the client reverts to
+            // public.
+            if ($hasher->check('', $secret)) {
                 DB::table('oauth_clients')->where('id', $client->id)->update(['secret' => null]);
             }
         }
@@ -259,13 +333,13 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::getDriverName() !== 'mysql') {
+        if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
             return;
         }
 
         $prefix = DB::getTablePrefix();
 
-        // Mint sequential bigint IDs for existing UUID clients so related
+        // Set sequential bigint IDs for existing UUID clients so related
         // rows can be re-linked. Done in PHP rather than via
         // bigIncrements (which would clash with the existing UUID PK on
         // the table).

@@ -32,7 +32,8 @@ class CheckoutAccessoryTool extends Tool
 
     public function handle(Request $request): ResponseFactory
     {
-        if ($denied = $this->scopeDenied(McpScope::Checkout)) {
+        $denied = $this->scopeDenied(McpScope::Checkout);
+        if ($denied) {
             return $denied;
         }
 
@@ -85,6 +86,11 @@ class CheckoutAccessoryTool extends Tool
             return Response::make(Response::error(trans('mcp.checkout_target_not_found', ['type' => $checkoutType])));
         }
 
+        // FMCS target-side gate. Mirrors the REST / web paths.
+        if (! $accessory->canCheckoutTo($target)) {
+            return Response::make(Response::error(trans('general.error_user_company')));
+        }
+
         // Re-fetch the parent row under lockForUpdate inside a
         // transaction and revalidate stock against the locked snapshot.
         // Matches Api/AccessoriesController::checkout. Without this, two
@@ -104,14 +110,14 @@ class CheckoutAccessoryTool extends Tool
                 'note' => $request->get('note'),
             ]);
             $checkout->created_by = auth()->id();
-            $checkout->save();
+            $checkout->saveOrFail();
+            $locked->logCheckout($request->get('note'), $target, null, 1);
 
             event(new CheckoutableCheckedOut(
-                $accessory,
+                $locked,
                 $target,
                 auth()->user(),
                 $request->get('note'),
-                [],
                 1,
             ));
 

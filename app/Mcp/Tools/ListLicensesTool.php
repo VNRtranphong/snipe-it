@@ -22,10 +22,12 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list_licenses')]
 #[Title('List Licenses')]
 #[Description('Search and list Snipe-IT licenses with optional filtering by keyword, company, category, and manufacturer')]
+#[IsReadOnly]
 class ListLicensesTool extends Tool
 {
     use ResolvesForeignKeyByName;
@@ -74,11 +76,19 @@ class ListLicensesTool extends Tool
         $licenses = License::with('company', 'manufacturer', 'supplier', 'category', 'depreciation')
             ->withCount('freeSeats as free_seats_count');
 
+        // Callers without viewKeys must not be able to filter or search on
+        // licenses.serial because the response row count leaks key
+        // existence even when the serial is masked in the output.
+        $canViewKeys = Gate::allows('viewKeys', License::class);
+
         // filter wins when both are present, matching the HTTP API contract.
-        if ($request->filled('filter')) {
-            $licenses->TextSearch($request->get('filter'));
-        } elseif ($request->filled('search')) {
-            $licenses->TextSearch($request->get('search'));
+        if ($request->filled('filter') || $request->filled('search')) {
+            $searchTerm = $request->filled('filter')
+                ? $request->get('filter')
+                : $request->get('search');
+            $canViewKeys
+                ? $licenses->TextSearch($searchTerm)
+                : $licenses->TextSearchWithoutSerial($searchTerm);
         }
 
         if ($request->filled('company_id')) {

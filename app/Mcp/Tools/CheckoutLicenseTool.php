@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\ActionType;
 use App\Enums\McpScope;
 use App\Events\CheckoutableCheckedOut;
 use App\Mcp\Traits\SnipeMcpTool;
@@ -28,7 +29,8 @@ class CheckoutLicenseTool extends Tool
 
     public function handle(Request $request): ResponseFactory
     {
-        if ($denied = $this->scopeDenied(McpScope::Checkout)) {
+        $denied = $this->scopeDenied(McpScope::Checkout);
+        if ($denied) {
             return $denied;
         }
 
@@ -75,11 +77,21 @@ class CheckoutLicenseTool extends Tool
                 if (! in_array($target::class, License::allowedCheckoutTargetTypes(), true)) {
                     return Response::make(Response::error(trans('mcp.checkout_target_not_found', ['type' => 'user'])));
                 }
+
+                // FMCS target-side gate. Mirrors the REST / web paths.
+                if (! $license->canCheckoutTo($target)) {
+                    return Response::make(Response::error(trans('general.error_user_company')));
+                }
+
                 $seat->assigned_to = $target->id;
                 $seat->notes = $note;
 
+                $seat->setLogActionType(ActionType::Checkout);
+                $seat->setLogTarget($target);
+                $seat->setLogNote($note);
+                $seat->setLogQuantity(1);
                 if ($seat->save()) {
-                    event(new CheckoutableCheckedOut($seat, $target, auth()->user(), $note, [], 1));
+                    event(new CheckoutableCheckedOut($seat, $target, auth()->user(), $note, 1));
 
                     return $this->structuredResponse(
                         trans('mcp.license_seat_checked_out_user', ['username' => $target->username]),
@@ -102,14 +114,24 @@ class CheckoutLicenseTool extends Tool
                 if (! in_array($target::class, License::allowedCheckoutTargetTypes(), true)) {
                     return Response::make(Response::error(trans('mcp.checkout_target_not_found', ['type' => 'asset'])));
                 }
+
+                // FMCS target-side gate. Mirrors the REST / web paths.
+                if (! $license->canCheckoutTo($target)) {
+                    return Response::make(Response::error(trans('general.error_user_company')));
+                }
+
                 $seat->asset_id = $target->id;
                 if ($target->checkedOutToUser()) {
                     $seat->assigned_to = $target->assigned_to;
                 }
                 $seat->notes = $note;
 
+                $seat->setLogActionType(ActionType::Checkout);
+                $seat->setLogTarget($target);
+                $seat->setLogNote($note);
+                $seat->setLogQuantity(1);
                 if ($seat->save()) {
-                    event(new CheckoutableCheckedOut($seat, $target, auth()->user(), $note, [], 1));
+                    event(new CheckoutableCheckedOut($seat, $target, auth()->user(), $note, 1));
 
                     return $this->structuredResponse(
                         trans('mcp.license_seat_checked_out_asset', ['asset_tag' => $target->asset_tag]),

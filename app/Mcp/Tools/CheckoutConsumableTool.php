@@ -27,7 +27,8 @@ class CheckoutConsumableTool extends Tool
 
     public function handle(Request $request): ResponseFactory
     {
-        if ($denied = $this->scopeDenied(McpScope::Checkout)) {
+        $denied = $this->scopeDenied(McpScope::Checkout);
+        if ($denied) {
             return $denied;
         }
 
@@ -58,6 +59,11 @@ class CheckoutConsumableTool extends Tool
             return Response::make(Response::error(trans('mcp.user_not_found')));
         }
 
+        // FMCS target-side gate. Mirrors the REST / web paths.
+        if (! $consumable->canCheckoutTo($user)) {
+            return Response::make(Response::error(trans('general.error_user_company')));
+        }
+
         // Re-fetch the parent row under lockForUpdate inside a
         // transaction and revalidate stock against the locked snapshot.
         return DB::transaction(function () use ($consumable, $user, $request) {
@@ -66,7 +72,7 @@ class CheckoutConsumableTool extends Tool
                 return Response::make(Response::error(trans('mcp.no_units_remaining')));
             }
 
-            $consumable->users()->attach($consumable->id, [
+            $locked->users()->attach($locked->id, [
                 'consumable_id' => $consumable->id,
                 'created_by' => auth()->id(),
                 'assigned_to' => $user->id,
@@ -74,12 +80,13 @@ class CheckoutConsumableTool extends Tool
                 'consumed_at' => $consumable->auto_consume_on_checkout ? now() : null,
             ]);
 
+            $locked->logCheckout($request->get('note'), $user, null, 1);
+
             event(new CheckoutableCheckedOut(
-                $consumable,
+                $locked,
                 $user,
                 auth()->user(),
                 $request->get('note'),
-                [],
                 1,
             ));
 
