@@ -8,22 +8,33 @@ use App\Models\Category;
 use App\Models\Component;
 use App\Services\BudgetAppClient;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
- * Đồng bộ spare part với budget app: đối chiếu lệnh xuất, rồi kéo tồn + giá.
+ * Đồng bộ hai chiều spare part với budget app.
  *
- * Budget app giữ tồn kho và giá; Snipe-IT chỉ phản chiếu: Component có
- * `serial` trùng mã kỹ thuật của part sẽ được cập nhật số lượng, tồn tối
- * thiểu và giá mua mặc định.
+ * Khớp part theo `serial` của Component = mã kỹ thuật bên budget app.
+ *
+ *  1. Snipe-IT -> app: Component mới (chưa có part) được tạo thành part ở kho kỹ
+ *     thuật; Component tăng số lượng thì app nhập thêm; giảm số lượng thì app trừ.
+ *  2. Checkout Component vào Asset -> app ghi xuất cho rạp (đối chiếu cả checkin).
+ *  3. App -> Snipe-IT: kéo tồn, tồn tối thiểu, giá về Component. Part còn tồn mà
+ *     chưa có Component thì tự tạo (trừ khi --no-create); hết hàng thì không tạo.
+ *
+ * Mốc "lần đồng bộ trước" của mỗi Component lưu ở bảng budget_component_sync
+ * (tự tạo lần đầu chạy) để biết phần số lượng thay đổi bên Snipe-IT.
  */
 class BudgetSync extends Command
 {
-    protected $signature = 'budget:sync {--dry-run : Chỉ in ra, không ghi gì} {--no-create : Không tự tạo Component cho part chưa có} {--prune : Xóa (soft delete) Component do lệnh này tự tạo mà tồn bằng 0 và chưa từng checkout}';
+    protected $signature = 'budget:sync {--dry-run : Chỉ in ra, không ghi gì} {--no-create : Không tự tạo Component cho part chưa có} {--prune : Xóa (soft delete) Component do lệnh này tự tạo mà tồn bằng 0 hoặc không còn là spare part, chưa từng checkout}';
 
-    protected $description = 'Đồng bộ spare part với budget app (đẩy bù lệnh xuất, kéo tồn kho và giá)';
+    protected $description = 'Đồng bộ spare part hai chiều với budget app';
+
+    private const AUTO_NOTE = 'Tự tạo từ budget app';
 
     public function handle(BudgetAppClient $budget): int
     {
@@ -33,7 +44,16 @@ class BudgetSync extends Command
             return self::SUCCESS;
         }
 
+        $dry = (bool) $this->option('dry-run');
+
         try {
+            if ($this->option('prune')) {
+                $this->pruneEmptyComponents($budget, $dry);
+
+                return self::SUCCESS;
+            }
+
+            $this->ensureStateTable($dry);
             $parts = $budget->allParts();
         } catch (\Throwable $e) {
             $this->error('Không đọc được budget app: '.$e->getMessage());
@@ -41,77 +61,220 @@ class BudgetSync extends Command
             return self::FAILURE;
         }
 
-        $byCode = [];
-        foreach ($parts as $part) {
-            if ($part['has_tech_code'] && ! $part['code_conflict']) {
-                $byCode[mb_strtolower($part['part_code'])] = $part;
-            }
-        }
+        $byCode = $this->indexByCode($parts);
+        $conflicts = collect($parts)->where('code_conflict', true)->pluck('part_code')->map(fn ($c) => mb_strtolower($c))->unique()->flip()->all();
 
-        $dry = (bool) $this->option('dry-run');
+        $components = $this->loadComponents();
+        $skip = $this->pushLocalChanges($budget, $components, $byCode, $conflicts, $dry);
 
-        if ($this->option('prune')) {
-            $this->pruneEmptyComponents($budget, $dry);
-
-            return self::SUCCESS;
-        }
-        $load = fn () => DB::table('components')->whereNull('deleted_at')->whereNotNull('serial')->where('serial', '!=', '')->get();
-        $components = $load();
-
-        if (! $this->option('no-create') && $this->createMissingComponents($components, $byCode, $dry)) {
-            $components = $load();
+        if (! $this->option('no-create') && $this->createMissingComponents($components, $parts, $dry)) {
+            $components = $this->loadComponents();
         }
 
         $this->reconcileCheckouts($budget, $components, $byCode, $dry);
-        $this->pullStock($components, $byCode, $parts, $dry);
+
+        try {
+            $fresh = $this->indexByCode($budget->allParts());
+        } catch (\Throwable) {
+            $fresh = $byCode;
+        }
+
+        $this->pullStock($components, $fresh, $skip, $dry);
+        $this->reportUnmatched($components, $parts, $fresh);
         Cache::forget('budget_spare_serials');
 
         return self::SUCCESS;
     }
 
     /**
-     * Dọn các Component do lệnh này tự tạo (ghi chú "Tự tạo từ budget app") mà chưa
-     * có dòng gán nào và: số lượng bằng 0, hoặc part không còn là spare part bên
-     * budget app (đã đổi thành thiết bị / vật tư). Chỉ soft delete, khôi phục được.
+     * @return \Illuminate\Support\Collection<int, \stdClass> Component chưa xóa, có Serial
      */
-    protected function pruneEmptyComponents(BudgetAppClient $budget, bool $dry): void
+    protected function loadComponents(): Collection
     {
-        $spareCodes = [];
-        foreach ($budget->allParts() as $part) {
-            if ($part['has_tech_code']) {
-                $spareCodes[mb_strtolower($part['part_code'])] = true;
+        return DB::table('components')
+            ->leftJoin('categories', 'categories.id', '=', 'components.category_id')
+            ->leftJoin('manufacturers', 'manufacturers.id', '=', 'components.manufacturer_id')
+            ->whereNull('components.deleted_at')
+            ->whereNotNull('components.serial')
+            ->where('components.serial', '!=', '')
+            ->get(['components.*', 'categories.name as category_name', 'manufacturers.name as manufacturer_name']);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $parts
+     * @return array<string, array<string, mixed>> mã kỹ thuật (chữ thường) -> part, bỏ part thiếu mã hoặc trùng mã
+     */
+    protected function indexByCode(array $parts): array
+    {
+        $index = [];
+        foreach ($parts as $part) {
+            if ($part['has_tech_code'] && ! $part['code_conflict']) {
+                $index[mb_strtolower($part['part_code'])] = $part;
             }
         }
 
-        $ids = DB::table('components')
-            ->whereNull('deleted_at')
-            ->where('notes', 'like', 'Tự tạo từ budget app%')
-            ->whereNotIn('id', DB::table('components_assets')->select('component_id'))
-            ->get(['id', 'qty', 'serial'])
-            ->filter(fn ($c) => (int) $c->qty <= 0 || ! isset($spareCodes[mb_strtolower(trim((string) $c->serial))]))
-            ->pluck('id');
+        return $index;
+    }
 
-        $this->line('Component tự tạo, chưa checkout, tồn 0 hoặc không còn là spare part: '.$ids->count());
-        if (! $dry && $ids->isNotEmpty()) {
-            DB::table('components')->whereIn('id', $ids)->update(['deleted_at' => now()]);
-            $this->info('Đã xóa (soft delete) '.$ids->count().' Component.');
+    protected function ensureStateTable(bool $dry): void
+    {
+        if (! $dry && ! Schema::hasTable('budget_component_sync')) {
+            Schema::create('budget_component_sync', function ($table): void {
+                $table->unsignedInteger('component_id')->primary();
+                $table->integer('synced_qty');
+                $table->timestamp('synced_at')->nullable();
+            });
         }
     }
 
     /**
-     * Tạo Component cho các part (đã có mã kỹ thuật, không trùng mã) mà Snipe-IT chưa có.
-     * Serial của Component = mã kỹ thuật; số lượng, tồn tối thiểu, giá được điền
-     * ngay, các lần sau do pullStock cập nhật.
+     * @return array<int, int> component_id => số lượng tổng ở lần đồng bộ trước
+     */
+    protected function syncedQuantities(): array
+    {
+        return Schema::hasTable('budget_component_sync')
+            ? DB::table('budget_component_sync')->pluck('synced_qty', 'component_id')->map(fn ($q) => (int) $q)->all()
+            : [];
+    }
+
+    protected function rememberQuantity(int $componentId, int $qty): void
+    {
+        DB::table('budget_component_sync')->updateOrInsert(['component_id' => $componentId], ['synced_qty' => $qty, 'synced_at' => now()]);
+    }
+
+    /**
+     * loại hàng theo tên Category của Component: "Thiết bị" -> tb, "Vật tư" -> vt, còn lại spare part.
+     */
+    protected function kindFromCategory(?string $category): string
+    {
+        $name = Str::lower(Str::ascii((string) $category));
+
+        return match (true) {
+            str_contains($name, 'thiet bi'), str_contains($name, 'device'), str_contains($name, 'equipment') => 'tb',
+            str_contains($name, 'vat tu'), str_contains($name, 'supply'), str_contains($name, 'consumable') => 'vt',
+            default => 'sp',
+        };
+    }
+
+    /**
+     * Chiều Snipe-IT -> app. Trả về danh sách Component (theo mã) không được kéo ngược
+     * về lần này vì chưa đẩy được hoặc đang xung đột.
      *
-     * @param  \Illuminate\Support\Collection<int, \stdClass>  $components
+     * @param  Collection<int, \stdClass>  $components
      * @param  array<string, array<string, mixed>>  $byCode
+     * @param  array<string, int>  $conflicts
+     * @return array<int, bool> component_id => true
+     */
+    protected function pushLocalChanges(BudgetAppClient $budget, Collection $components, array $byCode, array $conflicts, bool $dry): array
+    {
+        $synced = $this->syncedQuantities();
+        $skip = [];
+
+        foreach ($components as $component) {
+            $code = mb_strtolower(trim((string) $component->serial));
+            $total = (int) $component->qty;
+
+            if (isset($conflicts[$code])) {
+                $this->warn('Mã '.$component->serial.' đang trùng ở nhiều part bên budget app, bỏ qua '.$component->name);
+                $skip[$component->id] = true;
+
+                continue;
+            }
+
+            $isAuto = str_starts_with((string) $component->notes, self::AUTO_NOTE);
+            $part = $byCode[$code] ?? null;
+
+            if (! array_key_exists($component->id, $synced)) {
+                if ($part === null) {
+                    $this->line('Tạo part mới bên budget app từ Component: '.$component->name.' ['.$component->serial.'] x'.$total);
+                    if (! $dry) {
+                        $result = $budget->post('spare-parts/in', [
+                            'part_code' => trim((string) $component->serial),
+                            'name' => $component->name,
+                            'qty' => $total,
+                            'price' => (float) $component->default_purchase_cost,
+                            'kind' => $this->kindFromCategory($component->category_name),
+                            'brand' => $component->manufacturer_name,
+                            'model' => $component->model_number,
+                            'min_qty' => (int) $component->min_amt,
+                            'external_id' => 'snipe-newcomp-'.$component->id,
+                            'note' => 'Nhập từ Snipe-IT (Component mới)',
+                        ]);
+                        if ($result['_status'] >= 400) {
+                            $this->warn('  Budget app từ chối: '.($result['error'] ?? $result['_status']));
+                            $skip[$component->id] = true;
+
+                            continue;
+                        }
+                        $this->rememberQuantity($component->id, $total);
+                    }
+                } elseif ($isAuto) {
+                    if (! $dry) {
+                        $this->rememberQuantity($component->id, $total);
+                    }
+                } else {
+                    $this->warn('Component '.$component->name.' ['.$component->serial.'] trùng mã với part đã có bên budget app ('.$part['name'].'). Không ghi đè, hãy dùng Component đã có hoặc đổi Serial.');
+                    $skip[$component->id] = true;
+                }
+
+                continue;
+            }
+
+            $delta = $total - $synced[$component->id];
+            if ($delta === 0 || $part === null) {
+                continue;
+            }
+
+            $ext = 'snipe-qty-'.$component->id.'-'.$synced[$component->id].'-'.$total;
+            $this->line(($delta > 0 ? 'Nhập thêm ' : 'Giảm ').abs($delta).' cho '.$component->name.' ['.$component->serial.'] bên budget app');
+            if ($dry) {
+                continue;
+            }
+
+            $result = $delta > 0
+                ? $budget->post('spare-parts/in', [
+                    'part_code' => trim((string) $component->serial),
+                    'qty' => $delta,
+                    'price' => (float) $component->default_purchase_cost,
+                    'external_id' => $ext,
+                    'note' => 'Nhập thêm từ Snipe-IT',
+                ])
+                : $budget->post('spare-parts/adjust', [
+                    'part_code' => trim((string) $component->serial),
+                    'qty' => abs($delta),
+                    'external_id' => $ext,
+                    'note' => 'Điều chỉnh giảm từ Snipe-IT',
+                ]);
+
+            if ($result['_status'] >= 400) {
+                $this->warn('  Budget app từ chối: '.($result['error'] ?? $result['_status']));
+                $skip[$component->id] = true;
+
+                continue;
+            }
+            $this->rememberQuantity($component->id, $total);
+        }
+
+        return $skip;
+    }
+
+    /**
+     * Tạo Component cho các part loại spare part, còn tồn, chưa có Component nào mang mã đó.
+     * Serial của Component = mã kỹ thuật.
+     *
+     * @param  Collection<int, \stdClass>  $components
+     * @param  array<int, array<string, mixed>>  $parts
      * @return bool có tạo mới ít nhất một Component hay không
      */
-    protected function createMissingComponents($components, array $byCode, bool $dry): bool
+    protected function createMissingComponents(Collection $components, array $parts, bool $dry): bool
     {
-        $existing = $components->map(fn ($c) => mb_strtolower(trim((string) $c->serial)))->flip();
-        // Chỉ lấy part còn tồn kho; hết hàng thì bỏ qua, nhập hàng mới về mới được tạo.
-        $missing = array_filter(array_diff_key($byCode, $existing->all()), fn ($part) => (int) floor($part['stock']) >= 1);
+        $existing = $components->map(fn ($c) => mb_strtolower(trim((string) $c->serial)))->flip()->all();
+        $missing = [];
+        foreach ($this->indexByCode($parts) as $key => $part) {
+            if (($part['kind'] ?? 'sp') === 'sp' && ! isset($existing[$key]) && (int) floor($part['stock']) >= 1) {
+                $missing[$key] = $part;
+            }
+        }
 
         if ($missing === []) {
             return false;
@@ -137,12 +300,13 @@ class BudgetSync extends Command
                 'qty' => max(0, (int) floor($part['stock'])),
                 'min_amt' => (int) ceil($part['min_qty']),
                 'default_purchase_cost' => $part['price'],
-                'notes' => 'Tự tạo từ budget app (kho '.$part['warehouse'].', mã kế toán '.($part['code'] ?: '-').')',
+                'notes' => self::AUTO_NOTE.' (kho '.$part['warehouse'].', mã kế toán '.($part['code'] ?: '-').')',
             ]);
             if ($creator !== null) {
                 $component->created_by = $creator;
             }
             $component->saveQuietly();
+            $this->rememberQuantity((int) $component->id, (int) $component->qty);
             $this->info('Đã tạo Component: '.$part['name'].' ['.$part['part_code'].']');
         }
 
@@ -153,10 +317,10 @@ class BudgetSync extends Command
      * So các dòng gán Component trong Snipe-IT với lệnh xuất đã có bên budget app:
      * thiếu thì đẩy, thừa (đã checkin) hoặc lệch số lượng thì hủy rồi đẩy lại.
      *
-     * @param  \Illuminate\Support\Collection<int, \stdClass>  $components
+     * @param  Collection<int, \stdClass>  $components
      * @param  array<string, array<string, mixed>>  $byCode
      */
-    protected function reconcileCheckouts(BudgetAppClient $budget, $components, array $byCode, bool $dry): void
+    protected function reconcileCheckouts(BudgetAppClient $budget, Collection $components, array $byCode, bool $dry): void
     {
         $have = [];
         foreach ($budget->get('spare-parts/outs', ['prefix' => 'snipe-comp-'])['rows'] ?? [] as $row) {
@@ -210,25 +374,20 @@ class BudgetSync extends Command
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, \stdClass>  $components
-     * @param  array<string, array<string, mixed>>  $byCode
-     * @param  array<int, array<string, mixed>>  $parts
+     * Chiều app -> Snipe-IT: số lượng Component = tồn bên app + số đang checkout.
+     *
+     * @param  Collection<int, \stdClass>  $components
+     * @param  array<string, array<string, mixed>>  $fresh
+     * @param  array<int, bool>  $skip
      */
-    protected function pullStock($components, array $byCode, array $parts, bool $dry): void
+    protected function pullStock(Collection $components, array $fresh, array $skip, bool $dry): void
     {
-        $fresh = [];
-        foreach ($this->freshParts($parts) as $part) {
-            $fresh[mb_strtolower($part['part_code'])] = $part;
-        }
-
-        $matched = [];
         foreach ($components as $component) {
-            $key = mb_strtolower(trim((string) $component->serial));
-            $part = $fresh[$key] ?? null;
-            if ($part === null || ! isset($byCode[$key])) {
+            $part = $fresh[mb_strtolower(trim((string) $component->serial))] ?? null;
+            if ($part === null || isset($skip[$component->id])) {
                 continue;
             }
-            $matched[$key] = true;
+
             $checkedOut = (int) DB::table('components_assets')->where('component_id', $component->id)->sum('assigned_qty');
             $values = [
                 'qty' => max(0, (int) floor($part['stock'])) + $checkedOut,
@@ -238,35 +397,65 @@ class BudgetSync extends Command
             $this->line('Cập nhật '.$component->name.' ['.$part['part_code'].']: tồn '.$part['stock'].', giá '.$part['price']);
             if (! $dry) {
                 DB::table('components')->where('id', $component->id)->update($values + ['updated_at' => now()]);
+                if (Schema::hasTable('budget_component_sync')) {
+                    $this->rememberQuantity((int) $component->id, (int) $values['qty']);
+                }
             }
-        }
-
-        foreach ($byCode as $key => $part) {
-            if (! isset($matched[$key]) && (int) floor($part['stock']) >= 1) {
-                $this->comment('Chưa có Component trong Snipe-IT cho part '.$part['part_code'].' ('.$part['name'].', kho '.$part['warehouse'].')');
-            }
-        }
-
-        $missing = collect($parts)->where('has_tech_code', false)->count();
-        if ($missing > 0) {
-            $this->comment($missing.' part bên budget app chưa có mã kỹ thuật nên Snipe-IT không khớp được.');
         }
     }
 
     /**
-     * Đọc lại tồn sau khi đã đẩy bù, để số lượng phản ánh đúng.
-     *
+     * @param  Collection<int, \stdClass>  $components
      * @param  array<int, array<string, mixed>>  $parts
-     * @return array<int, array<string, mixed>>
+     * @param  array<string, array<string, mixed>>  $fresh
      */
-    protected function freshParts(array $parts): array
+    protected function reportUnmatched(Collection $components, array $parts, array $fresh): void
     {
-        try {
-            $parts = app(BudgetAppClient::class)->allParts();
-        } catch (\Throwable) {
-            // dùng bản đã đọc đầu lệnh
+        $have = $components->map(fn ($c) => mb_strtolower(trim((string) $c->serial)))->flip()->all();
+
+        foreach ($fresh as $key => $part) {
+            if (! isset($have[$key]) && ($part['kind'] ?? 'sp') === 'sp' && (int) floor($part['stock']) >= 1) {
+                $this->comment('Chưa có Component trong Snipe-IT cho part '.$part['part_code'].' ('.$part['name'].')');
+            }
         }
 
-        return array_values(array_filter($parts, fn ($p) => $p['has_tech_code'] && ! $p['code_conflict']));
+        $missing = collect($parts)->where('has_tech_code', false)->where('kind', 'sp')->count();
+        if ($missing > 0) {
+            $this->comment($missing.' part spare part bên budget app chưa có mã kỹ thuật nên Snipe-IT không khớp được.');
+        }
+
+        $noSerial = DB::table('components')->whereNull('deleted_at')->where(fn ($q) => $q->whereNull('serial')->orWhere('serial', ''))->count();
+        if ($noSerial > 0) {
+            $this->comment($noSerial.' Component trong Snipe-IT chưa có Serial (mã kỹ thuật) nên không đồng bộ được.');
+        }
+    }
+
+    /**
+     * Dọn các Component do lệnh này tự tạo (ghi chú "Tự tạo từ budget app") mà chưa
+     * có dòng gán nào và: số lượng bằng 0, hoặc part không còn là spare part bên
+     * budget app (đã đổi thành thiết bị / vật tư). Chỉ soft delete, khôi phục được.
+     */
+    protected function pruneEmptyComponents(BudgetAppClient $budget, bool $dry): void
+    {
+        $spareCodes = [];
+        foreach ($budget->allParts('sp') as $part) {
+            if ($part['has_tech_code']) {
+                $spareCodes[mb_strtolower($part['part_code'])] = true;
+            }
+        }
+
+        $ids = DB::table('components')
+            ->whereNull('deleted_at')
+            ->where('notes', 'like', self::AUTO_NOTE.'%')
+            ->whereNotIn('id', DB::table('components_assets')->select('component_id'))
+            ->get(['id', 'qty', 'serial'])
+            ->filter(fn ($c) => (int) $c->qty <= 0 || ! isset($spareCodes[mb_strtolower(trim((string) $c->serial))]))
+            ->pluck('id');
+
+        $this->line('Component tự tạo, chưa checkout, tồn 0 hoặc không còn là spare part: '.$ids->count());
+        if (! $dry && $ids->isNotEmpty()) {
+            DB::table('components')->whereIn('id', $ids)->update(['deleted_at' => now()]);
+            $this->info('Đã xóa (soft delete) '.$ids->count().' Component.');
+        }
     }
 }
