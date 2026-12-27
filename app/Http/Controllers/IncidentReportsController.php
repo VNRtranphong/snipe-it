@@ -9,6 +9,7 @@ use App\Models\Component;
 use App\Models\Consumable;
 use App\Models\CustomField;
 use App\Models\License;
+use App\Models\Location;
 use App\Models\Maintenance;
 use App\Services\BudgetAppClient;
 use App\Services\MaintenanceForms\CertificateImportService;
@@ -24,6 +25,7 @@ use App\Services\MaintenanceForms\DeviceFailureReportService;
 use App\Services\MaintenanceForms\DeviceTimelineService;
 use App\Services\MaintenanceForms\LicenseReportService;
 use App\Services\MaintenanceForms\MaintenanceBackupService;
+use App\Services\MaintenanceForms\MaintenanceFormExporter;
 use App\Services\MaintenanceForms\WarrantyReportService;
 use App\Services\MaintenanceForms\XenonLampReportService;
 use Carbon\Carbon;
@@ -1007,7 +1009,7 @@ class IncidentReportsController extends Controller
                 'max_cancelled' => $k['max'] !== null ? (int) $k['max'] : null,
                 'used_pct' => $k['used_pct'],
                 'state' => $k['state'],
-                'certs_le30' => (int) $certReport['urgent'] + (int) $certReport['expired'],
+                'certs_6m' => (int) $certReport['total'],
                 'certs_expired' => (int) $certReport['expired'],
             ],
             'device_types' => $this->wallDeviceTypes($overview),
@@ -1057,6 +1059,10 @@ class IncidentReportsController extends Controller
      * field "Nguồn sáng" (values: Laser / Xenon / Xenon nâng cấp Laser).
      * Matched tolerantly so slight wording differences still classify.
      *
+     * Counts exactly the same projectors the "Thiết bị theo loại" donut does:
+     * broken/disposed assets and off-cinema locations (VP HO, MEP, Projection)
+     * are excluded, so the total matches the Projector donut.
+     *
      * @return array{ready: bool, total: int, laser: int, xenon: int, upgraded: int, unknown: int}
      */
     private function wallLightSources(): array
@@ -1085,30 +1091,45 @@ class IncidentReportsController extends Controller
             return $out;
         }
 
-        $select = ['id', 'model_id'];
+        $select = ['id', 'name', 'asset_tag', 'serial', 'model_id', 'status_id', 'location_id', 'rtd_location_id', 'assigned_to', 'assigned_type', 'company_id'];
         if ($col) {
             $select[] = $col;
         }
-        $projectors = Asset::query()
-            ->whereHas('model', fn ($q) => $q->whereIn('category_id', $categoryIds))
-            ->select($select)
-            ->get();
 
-        foreach ($projectors as $projector) {
-            $out['total']++;
-            $v = $col ? Str::lower(Str::ascii((string) $projector->{$col})) : '';
-            if ($v === '') {
-                $out['unknown']++;
-            } elseif (Str::contains($v, ['nang cap', 'upgrade'])) {
-                $out['upgraded']++;
-            } elseif (Str::contains($v, 'laser')) {
-                $out['laser']++;
-            } elseif (Str::contains($v, 'xenon')) {
-                $out['xenon']++;
-            } else {
-                $out['unknown']++;
-            }
-        }
+        Asset::query()
+            ->whereHas('model', fn ($q) => $q->whereIn('category_id', $categoryIds))
+            ->with([
+                'status:id,name',
+                'location.parent',
+                'defaultLoc',
+                'assignedTo' => fn ($morph) => $morph->morphWith([Location::class => ['parent']]),
+            ])
+            ->select($select)
+            ->chunk(1000, function ($projectors) use (&$out, $col) {
+                foreach ($projectors as $projector) {
+                    if (InventoryRepository::isBrokenStatus($projector->status?->name)) {
+                        continue; // bóng hư / thanh lý: không đếm (khớp donut)
+                    }
+                    [$site] = MaintenanceFormExporter::siteAndHall($projector);
+                    if ($site !== '' && InventoryRepository::isExcludedSite($site)) {
+                        continue; // VP HO / MEP / Projection: không phải rạp
+                    }
+
+                    $out['total']++;
+                    $v = $col ? Str::lower(Str::ascii((string) $projector->{$col})) : '';
+                    if ($v === '') {
+                        $out['unknown']++;
+                    } elseif (Str::contains($v, ['nang cap', 'upgrade'])) {
+                        $out['upgraded']++;
+                    } elseif (Str::contains($v, 'laser')) {
+                        $out['laser']++;
+                    } elseif (Str::contains($v, 'xenon')) {
+                        $out['xenon']++;
+                    } else {
+                        $out['unknown']++;
+                    }
+                }
+            });
 
         return $out;
     }

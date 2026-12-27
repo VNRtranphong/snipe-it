@@ -128,11 +128,13 @@
   .ystat .s b{display:block;font-size:1.7rem;font-weight:800}
   .ystat .s small{color:var(--muted);font-size:.82rem}
 
-  .spare{display:flex;align-items:center;gap:1rem;padding:.3rem .3rem .5rem}
+  .spare{display:flex;align-items:center;justify-content:space-around;gap:1rem;height:100%;padding:.4rem .6rem}
   .spare .big{text-align:center;flex:1}
-  .spare .big b{display:block;font-size:2.4rem;font-weight:800;color:var(--brand)}
-  .spare .big small{color:var(--muted);font-size:.85rem}
-  .spare .big.val b{font-size:1.7rem}
+  .spare .big+.big{border-left:1px solid var(--line)}
+  .spare .big .si{font-size:1.7rem;opacity:.85;margin-bottom:.35rem}
+  .spare .big b{display:block;font-size:3.1rem;font-weight:800;color:var(--brand);line-height:1}
+  .spare .big small{color:var(--muted);font-size:.98rem;margin-top:.4rem;display:block}
+  .spare .big.val b{font-size:2.3rem}
 
   .foot{background:var(--surface);border:1px solid var(--line);border-radius:.8rem;display:flex;align-items:center;gap:1rem;padding:.5rem .9rem;overflow:hidden}
   .foot .lead{display:flex;align-items:center;gap:.55rem;font-weight:800;color:var(--crit);white-space:nowrap;font-size:1.05rem}
@@ -172,10 +174,6 @@
   <section class="main">
     <div class="panel hero"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category · model</span></h2>
       <div class="body herobody" id="dtypes"></div></div>
-    <div class="panel split">
-      <section><h3>💡 Nguồn sáng máy chiếu <span class="tag" id="lsTag"></span></h3><div class="body" id="lightsrc"></div></section>
-      <section><h3>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h3><div class="body" id="lamps"></div></section>
-    </div>
     <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
     <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
       <div class="body"><div class="chart" id="chart"></div><div class="ystat" id="ystat"></div></div></div>
@@ -183,9 +181,10 @@
       <section><h3>🔧 Part hay hỏng <span class="tag">loại bảo trì · 90 ngày</span></h3><div class="body" id="fails"></div></section>
       <section><h3>🖥️ Model hay hỏng <span class="tag">90 ngày</span></h3><div class="body" id="failm"></div></section>
     </div>
+    <div class="panel"><h2>💡 Nguồn sáng máy chiếu <span class="tag" id="lsTag"></span></h2><div class="body" id="lightsrc"></div></div>
+    <div class="panel"><h2>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h2><div class="body" id="lamps"></div></div>
     <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
       <div class="body"><div class="spare" id="spare"></div></div></div>
-    <div class="panel"><h2>🏢 Trạng thái theo rạp <span class="tag" id="siteTag"></span></h2><div class="body"><div class="sites" id="sites"></div></div></div>
   </section>
 
   <footer class="foot">
@@ -289,7 +288,7 @@ function render(d){
     {ic:"📅", lab:"Sự cố năm nay", val:k.incidents_year||0, sub:String(d.year), cls:""},
     {ic:"🎬", lab:"Suất hủy tháng này", val:k.cancels_month||0, sub:"năm: "+(k.cancels_year||0)+" suất", cls:(k.cancels_month>0?"serious":"")},
     {ic:"🎯", lab:"% hủy / cam kết", val:pct, sub:commit, cls:pctState},
-    {ic:"📜", lab:"Cert ≤ 30 ngày", val:k.certs_le30||0, sub:(k.certs_expired||0)+" đã hết hạn", cls:(k.certs_expired>0?"crit":(k.certs_le30>0?"serious":""))},
+    {ic:"📜", lab:"Cert ≤ 6 tháng", val:k.certs_6m||0, sub:(k.certs_expired||0)+" đã hết hạn", cls:(k.certs_expired>0?"crit":(k.certs_6m>0?"serious":""))},
   ];
   $("kpis").innerHTML = kpis.map(t => `<div class="kpi ${t.cls}"><div class="ic">${t.ic}</div>
     <div class="lab">${t.lab}</div><div class="val num">${esc(t.val)}</div><div class="sub">${esc(t.sub)}</div></div>`).join("");
@@ -299,13 +298,6 @@ function render(d){
   renderLightSources(d.light_sources);
   renderLamps(d.lamps);
 
-  // sites
-  const sites = (d.sites||[]).slice().sort((a,b)=>stOrder[a.st]-stOrder[b.st]||b.open-a.open);
-  $("siteTag").textContent = sites.length + " rạp";
-  $("sites").innerHTML = sites.map(s=>`<div class="site ${s.st}">
-    <div><div class="nm">${esc(s.nm)}</div><div class="mt">${s.dev} thiết bị</div></div>
-    <div class="st"><b class="num">${s.open}</b><small>sự cố mở</small></div></div>`).join("")
-    || `<div class="row"><div class="meta"><span>Không có dữ liệu rạp.</span></div></div>`;
 
   // certs
   $("certs").innerHTML = (d.certs||[]).map(c=>{
@@ -334,8 +326,8 @@ function render(d){
   // spare
   const sp = d.spare||{};
   $("spareTag").textContent = sp.source === 'budget' ? 'budget app' : 'components';
-  $("spare").innerHTML = `<div class="big"><b class="num">${(sp.items||0).toLocaleString('vi-VN')}</b><small>món vật tư</small></div>
-    <div class="big val"><b class="num">${vnd(sp.value)}</b><small>tổng giá trị tồn</small></div>`;
+  $("spare").innerHTML = `<div class="big"><div class="si">📦</div><b class="num">${(sp.items||0).toLocaleString('vi-VN')}</b><small>món vật tư</small></div>
+    <div class="big val"><div class="si">💰</div><b class="num">${vnd(sp.value)}</b><small>tổng giá trị tồn</small></div>`;
 
 
   // feed
