@@ -1014,6 +1014,8 @@ class IncidentReportsController extends Controller
             ],
             'device_types' => $this->wallDeviceTypes($overview),
             'light_sources' => $this->wallLightSources(),
+            'projector_age' => $this->wallProjectorAge(),
+            'server_disk' => $this->wallServerDiskAge(),
             'sites' => $this->wallSites($overview, $openRows),
             'monthly' => $this->wallMonthly($k),
             'fail_parts' => $this->wallFailParts($now),
@@ -1132,6 +1134,166 @@ class IncidentReportsController extends Controller
             });
 
         return $out;
+    }
+
+    /** Projector online 24/7, so operating years = Projector hours ÷ 8760. */
+    private const HOURS_PER_YEAR = 8760;
+
+    /** Hard drives at/over this many power-on hours are "old" (≈5 years 24/7). */
+    private const DISK_OLD_HOURS = 43800;
+
+    /** Hard drives at/over this many power-on hours are "aging" (≈4 years). */
+    private const DISK_WARN_HOURS = 35000;
+
+    /**
+     * First asset custom-field column whose name contains every needle
+     * (accent/case-insensitive). Null when none matches.
+     */
+    private function customFieldColumn(string ...$needles): ?string
+    {
+        foreach (CustomField::all() as $field) {
+            if ($field->field_encrypted) {
+                continue;
+            }
+            $c = $field->db_column_name();
+            if (! $c || ! Schema::hasColumn('assets', $c)) {
+                continue;
+            }
+            $name = Str::lower(Str::ascii((string) $field->name));
+            foreach ($needles as $needle) {
+                if (! Str::contains($name, $needle)) {
+                    continue 2;
+                }
+            }
+
+            return $c;
+        }
+
+        return null;
+    }
+
+    /**
+     * Non-broken, in-cinema assets of a category kind (Projector/Server/…)
+     * that have a positive hours value in $col. Same exclusions as the donut.
+     *
+     * @param  list<string>  $extra  extra asset columns to also load
+     * @return list<array{asset: Asset, site: string, hours: int}>
+     */
+    private function assetsWithHours(string $kind, string $col, array $extra = []): array
+    {
+        $categoryIds = Category::where('category_type', 'asset')
+            ->get(['id', 'name'])
+            ->filter(fn ($c) => InventoryRepository::kindOfCategory((string) $c->name) === $kind)
+            ->pluck('id')
+            ->all();
+        if (! $categoryIds) {
+            return [];
+        }
+
+        $out = [];
+        Asset::query()
+            ->whereHas('model', fn ($q) => $q->whereIn('category_id', $categoryIds))
+            ->with([
+                'model:id,name',
+                'status:id,name',
+                'location.parent',
+                'defaultLoc',
+                'assignedTo' => fn ($morph) => $morph->morphWith([Location::class => ['parent']]),
+            ])
+            ->select(array_values(array_unique(array_merge(['id', 'name', 'asset_tag', 'serial', 'model_id', 'status_id', 'location_id', 'rtd_location_id', 'assigned_to', 'assigned_type', 'company_id', $col], $extra))))
+            ->chunk(1000, function ($assets) use (&$out, $col) {
+                foreach ($assets as $asset) {
+                    if (InventoryRepository::isBrokenStatus($asset->status?->name)) {
+                        continue;
+                    }
+                    [$site] = MaintenanceFormExporter::siteAndHall($asset);
+                    if ($site !== '' && InventoryRepository::isExcludedSite($site)) {
+                        continue;
+                    }
+                    $hours = (int) preg_replace('/\D/', '', (string) $asset->{$col});
+                    if ($hours <= 0) {
+                        continue;
+                    }
+                    $out[] = ['asset' => $asset, 'site' => $site, 'hours' => $hours];
+                }
+            });
+
+        return $out;
+    }
+
+    private function assetLabel(Asset $asset): string
+    {
+        $model = (string) ($asset->model?->name ?? '');
+        $id = (string) ($asset->serial ?: $asset->asset_tag ?: ('#'.$asset->id));
+
+        return $model !== '' ? $id.' · '.$model : $id;
+    }
+
+    /**
+     * Projectors whose operating time (Projector hours ÷ 8760) is ≥ 5 years,
+     * oldest first. ≥ 10 years is critical.
+     *
+     * @return list<array{dev: string, years: float, hours: int, site: string, lvl: string}>
+     */
+    private function wallProjectorAge(): array
+    {
+        $col = $this->customFieldColumn('projector', 'hour');
+        if (! $col) {
+            return [];
+        }
+
+        $rows = [];
+        foreach ($this->assetsWithHours('Projector', $col) as $r) {
+            $years = $r['hours'] / self::HOURS_PER_YEAR;
+            if ($years < 5) {
+                continue;
+            }
+            $rows[] = [
+                'dev' => $this->assetLabel($r['asset']),
+                'years' => round($years, 1),
+                'hours' => $r['hours'],
+                'site' => $r['site'],
+                'lvl' => $years >= 10 ? 'crit' : 'warn',
+            ];
+        }
+        usort($rows, fn ($a, $b) => $b['years'] <=> $a['years']);
+
+        return array_slice($rows, 0, 8);
+    }
+
+    /**
+     * Servers whose average hard-drive power-on hours are aging (≥ 35k) or
+     * old (≥ 43.8k ≈ 5 years), highest first. Leave the field blank for SSD.
+     *
+     * @return list<array{dev: string, hours: int, years: float, site: string, lvl: string}>
+     */
+    private function wallServerDiskAge(): array
+    {
+        $col = $this->customFieldColumn('trung binh', 'o cung');
+        if (! $col) {
+            return [];
+        }
+        $typeCol = $this->customFieldColumn('loai', 'o cung');
+
+        $rows = [];
+        foreach ($this->assetsWithHours('Server', $col, $typeCol ? [$typeCol] : []) as $r) {
+            if ($r['hours'] < self::DISK_WARN_HOURS) {
+                continue;
+            }
+            if ($typeCol && Str::contains(Str::lower(Str::ascii((string) $r['asset']->{$typeCol})), 'ssd')) {
+                continue; // SSD: không cảnh báo theo giờ
+            }
+            $rows[] = [
+                'dev' => $this->assetLabel($r['asset']),
+                'hours' => $r['hours'],
+                'years' => round($r['hours'] / self::HOURS_PER_YEAR, 1),
+                'site' => $r['site'],
+                'lvl' => $r['hours'] >= self::DISK_OLD_HOURS ? 'crit' : 'warn',
+            ];
+        }
+        usort($rows, fn ($a, $b) => $b['hours'] <=> $a['hours']);
+
+        return array_slice($rows, 0, 8);
     }
 
     /**

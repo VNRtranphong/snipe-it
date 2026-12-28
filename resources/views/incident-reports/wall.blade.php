@@ -54,7 +54,10 @@
   .kpi.crit .val{color:var(--crit)} .kpi.warn .val{color:var(--warn)} .kpi.serious .val{color:var(--serious)} .kpi.ok .val{color:var(--ok)}
   .kpi.crit{background:linear-gradient(180deg,var(--crit-bg),var(--surface))}
 
-  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.5fr 1fr 1fr;gap:.7rem;min-height:0}
+  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.4fr 1fr 1fr 1fr;gap:.7rem;min-height:0}
+  .agebox{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;display:flex;flex-direction:column;overflow:hidden}
+  .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
+  .agebox .body2{padding:.35rem .5rem;overflow:auto;flex:1;min-height:0}
   .hero{grid-column:1 / -1}
   .herobody{display:flex!important;gap:1rem;align-items:stretch}
   .tcard{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;padding:.7rem .9rem;display:flex;flex-direction:column}
@@ -189,6 +192,11 @@
     <div class="panel"><h2>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h2><div class="body" id="lamps"></div></div>
     <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
       <div class="body"><div class="spare" id="spare"></div></div></div>
+    <div class="panel hero"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server</span></h2>
+      <div class="body herobody">
+        <div class="agebox"><h3>📽️ Projector &gt; 5 năm</h3><div class="body2" id="projage"></div></div>
+        <div class="agebox"><h3>💽 Ổ cứng server đã già</h3><div class="body2" id="diskage"></div></div>
+      </div></div>
   </section>
 
   <footer class="foot">
@@ -264,6 +272,19 @@ function renderLightSources(ls){
   el.innerHTML=`<div class="lsbar">${seg}</div>${rows}${unk}`;
 }
 
+function renderAge(id, list, kind){
+  const el=$(id); if(!el) return;
+  const arr=list||[];
+  el.innerHTML = arr.map(a=>{
+    const cl=a.lvl==='crit'?'crit':'warn';
+    const chip = kind==='proj' ? (a.years+' n') : (Math.round((a.hours||0)/1000)+'k h');
+    const sub = kind==='proj'
+      ? ((a.hours||0).toLocaleString('vi-VN')+' h'+(a.site?' · '+a.site:''))
+      : ('~'+a.years+' năm'+(a.site?' · '+a.site:''));
+    return `<div class="row"><div class="chip ${cl}">${chip}</div><div class="meta"><b>${esc(a.dev)}</b><span>${esc(sub)}</span></div></div>`;
+  }).join("") || `<div class="row"><div class="meta"><span>Không có thiết bị nào quá tuổi. 🎉</span></div></div>`;
+}
+
 function renderLamps(list){
   const el=$("lamps"); if(!el) return;
   const arr=list||[];
@@ -301,6 +322,8 @@ function render(d){
   renderDeviceTypes(d.device_types);
   renderLightSources(d.light_sources);
   renderLamps(d.lamps);
+  renderAge('projage', d.projector_age, 'proj');
+  renderAge('diskage', d.server_disk, 'disk');
 
 
   // certs
