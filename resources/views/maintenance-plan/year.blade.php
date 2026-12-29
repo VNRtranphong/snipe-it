@@ -103,6 +103,48 @@
             </div>
         </div>
 
+        @if (! empty($suggestions))
+        <div class="box box-warning">
+            <div class="box-header with-border">
+                <h2 class="box-title"><i class="fas fa-lightbulb" aria-hidden="true"></i> Đề xuất tần suất bảo trì <small class="text-muted">dựa trên sự cố năm {{ $suggestYear }}</small></h2>
+            </div>
+            <div class="box-body">
+                <p class="text-muted" style="margin-top:0">Rạp nhiều sự cố projector/server nên tăng tần suất; rạp ít hoặc không có thì có thể giãn còn 6 tháng/lần. Ngưỡng: ≥ 4 sự cố → tăng, ≤ 1 → giãn.</p>
+                <div class="table-responsive">
+                    <table class="table table-condensed table-striped">
+                        <thead>
+                            <tr>
+                                <th>Rạp</th>
+                                <th>Hệ</th>
+                                <th class="text-center">Sự cố năm {{ $suggestYear }}</th>
+                                <th class="text-center">Số lần BT đang kế hoạch</th>
+                                <th>Đề xuất</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($suggestions as $s)
+                                <tr>
+                                    <td><strong>{{ $s['site'] }}</strong></td>
+                                    <td>{{ $s['system_label'] }}</td>
+                                    <td class="text-center">{{ $s['incidents'] }}</td>
+                                    <td class="text-center">{{ $s['planned'] }}</td>
+                                    <td>
+                                        @if ($s['action'] === 'increase')
+                                            <span class="label label-danger"><i class="fas fa-arrow-up" aria-hidden="true"></i> Tăng tần suất</span>
+                                        @else
+                                            <span class="label label-success"><i class="fas fa-arrow-down" aria-hidden="true"></i> Giãn 6 tháng/lần</span>
+                                        @endif
+                                        <span class="text-muted"> {{ $s['text'] }}</span>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        @endif
+
         <form method="POST" action="{{ route('maintenance-plan.year.save', $year) }}">
             @csrf
             <div class="box box-default">

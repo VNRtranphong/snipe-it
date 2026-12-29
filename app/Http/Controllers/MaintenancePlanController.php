@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\Maintenance;
 use App\Services\MaintenanceForms\IncidentDocumentService;
+use App\Services\MaintenanceForms\IncidentReportRepository;
+use App\Services\MaintenanceForms\InventoryRepository;
 use App\Services\MaintenanceForms\MaintenancePlanService;
 use App\Services\MaintenanceForms\MaintenanceYearPlanService;
 use Carbon\Carbon;
@@ -233,11 +235,18 @@ class MaintenancePlanController extends Controller
     // Kế hoạch năm (trình ký)
     // ------------------------------------------------------------------
 
-    public function year(Request $request, int $year, MaintenanceYearPlanService $yearPlan): View
+    public function year(Request $request, int $year, MaintenanceYearPlanService $yearPlan, IncidentReportRepository $incidents): View
     {
         $year = max(2020, min(2100, $year));
         $data = $this->plan->load(Carbon::now());
         $lines = MaintenanceYearPlanService::sort($yearPlan->lines($year));
+
+        // Đề xuất tần suất dựa trên sự cố năm trước (năm nay khi lập kế hoạch năm sau).
+        $suggestYear = $year - 1;
+        $incidentRows = $incidents->rowsInRange([
+            'from' => Carbon::create($suggestYear, 1, 1, 0, 0, 0),
+            'to' => Carbon::create($suggestYear, 12, 31, 23, 59, 59),
+        ], Carbon::now(), false, 50000);
 
         return view('maintenance-plan.year', [
             'ready' => MaintenanceYearPlanService::ready(),
@@ -249,7 +258,83 @@ class MaintenancePlanController extends Controller
             'sites' => array_keys($data['board']['sites']),
             'knownStaff' => $yearPlan->knownStaff(),
             'canEdit' => (bool) $request->user()?->can('update', Asset::class),
+            'suggestions' => $this->yearSuggestions($incidentRows, $lines),
+            'suggestYear' => $suggestYear,
         ]);
+    }
+
+    /**
+     * Suggest maintenance frequency per cinema × system from last year's
+     * incidents: many incidents → increase, few/none → relax to 6-monthly.
+     * Only actionable rows are returned.
+     *
+     * @param  list<array<string, mixed>>  $incidentRows  decorated incident rows
+     * @param  list<array<string, mixed>>  $lines  this year's plan lines
+     * @return list<array{site: string, system: string, system_label: string, incidents: int, planned: int, action: string, text: string}>
+     */
+    private function yearSuggestions(array $incidentRows, array $lines): array
+    {
+        $kindToSystem = ['Projector' => 'projection', 'Server' => 'projection', 'Processor' => 'sound'];
+        $high = 4;      // >= này: đề xuất tăng
+        $low = 1;       // <= này: đề xuất giãn
+        $relaxKeep = 2; // 2 lần/năm = 6 tháng/lần
+
+        $incidents = [];
+        $sites = [];
+        foreach ($incidentRows as $r) {
+            if (! empty($r['is_maintenance'])) {
+                continue;
+            }
+            $site = trim((string) ($r['site'] ?? ''));
+            if ($site === '') {
+                continue;
+            }
+            $system = $kindToSystem[InventoryRepository::kindOfCategory((string) ($r['equipment'] ?? ''))] ?? null;
+            if ($system === null) {
+                continue;
+            }
+            $incidents[$site.'|'.$system] = ($incidents[$site.'|'.$system] ?? 0) + 1;
+            $sites[$site] = true;
+        }
+
+        $planned = [];
+        foreach ($lines as $l) {
+            $planned[$l['site'].'|'.$l['system']] = ($planned[$l['site'].'|'.$l['system']] ?? 0) + 1;
+            $sites[$l['site']] = true;
+        }
+
+        $out = [];
+        foreach (array_keys($sites) as $site) {
+            foreach (['projection', 'sound'] as $system) {
+                $count = $incidents[$site.'|'.$system] ?? 0;
+                $plan = $planned[$site.'|'.$system] ?? 0;
+
+                if ($count >= $high) {
+                    $action = 'increase';
+                    $text = 'Nhiều sự cố — nên tăng tần suất bảo trì';
+                } elseif ($count <= $low && $plan > $relaxKeep) {
+                    $action = 'relax';
+                    $text = 'Ít/không sự cố — có thể giãn còn 6 tháng/lần (2 lần/năm)';
+                } else {
+                    continue;
+                }
+
+                $out[] = [
+                    'site' => $site,
+                    'system' => $system,
+                    'system_label' => MaintenancePlanService::SYSTEMS[$system]['label'] ?? $system,
+                    'incidents' => $count,
+                    'planned' => $plan,
+                    'action' => $action,
+                    'text' => $text,
+                ];
+            }
+        }
+
+        usort($out, fn ($a, $b) => [$a['action'] === 'increase' ? 0 : 1, -$a['incidents'], -$a['planned']]
+            <=> [$b['action'] === 'increase' ? 0 : 1, -$b['incidents'], -$b['planned']]);
+
+        return $out;
     }
 
     public function yearGenerate(Request $request, int $year, MaintenanceYearPlanService $yearPlan): RedirectResponse
