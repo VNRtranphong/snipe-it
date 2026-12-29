@@ -54,7 +54,7 @@
   .kpi.crit .val{color:var(--crit)} .kpi.warn .val{color:var(--warn)} .kpi.serious .val{color:var(--serious)} .kpi.ok .val{color:var(--ok)}
   .kpi.crit{background:linear-gradient(180deg,var(--crit-bg),var(--surface))}
 
-  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.25fr 1fr 1fr 1.05fr;gap:.55rem;min-height:0}
+  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.5fr 1.2fr .6fr .66fr;gap:.55rem;min-height:0}
   .agebox{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;display:flex;flex-direction:column;overflow:hidden}
   .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
   .agebox .body2{padding:.3rem .45rem;overflow:auto;flex:1;min-height:0;column-count:2;column-gap:.7rem}
@@ -67,8 +67,8 @@
   .tcard{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;padding:.6rem .7rem;display:flex;flex-direction:column;overflow:hidden}
   .tcard .th{display:flex;align-items:center;gap:.4rem;font-size:1.15rem;font-weight:700;margin-bottom:.3rem}
   .tcard .th .tt{margin-left:auto;font-size:1.9rem;font-weight:800;color:var(--accent)}
-  .trow{display:flex;align-items:stretch;gap:.6rem;flex:1;min-height:0;overflow:hidden}
-  .tdonut{width:min(8.2rem,40%);height:auto;aspect-ratio:1;flex:none;align-self:center}
+  .trow{display:flex;align-items:center;gap:.7rem;flex:1;min-height:0;overflow:hidden}
+  .tdonut{height:100%;max-height:10rem;width:auto;max-width:42%;aspect-ratio:1;flex:none;align-self:center;overflow:visible}
   .tleg{flex:1;min-width:0;min-height:0;overflow:auto;column-count:2;column-gap:.6rem}
   .tlg{display:flex;align-items:center;gap:.4rem;padding:.18rem 0;font-size:.95rem;break-inside:avoid}
   .tlg .sw{width:.85rem;height:.85rem;border-radius:.22rem;flex:none}
@@ -121,6 +121,16 @@
   .cert2 .chip{min-width:3.2rem;font-size:.92rem;padding:.25rem .35rem}
   .cert2 .meta b{font-size:.9rem;white-space:normal;overflow:hidden;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .cert2 .meta span{font-size:.74rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* the 2 bottom rows: smaller, so the rows above get the room */
+  .compact>h2{font-size:.92rem;padding:.38rem .8rem}
+  .compact>h2 .tag{font-size:.74rem}
+  .compact .body{padding:.25rem .5rem}
+  .compact .row{padding:.14rem .4rem;gap:.45rem}
+  .compact .chip{min-width:2.8rem;font-size:.78rem;padding:.12rem .3rem}
+  .compact .meta b{font-size:.82rem}
+  .compact .meta span{font-size:.68rem}
+  .compact .agebox h3{font-size:.86rem;padding:.28rem .7rem}
+  .compact .herobody{gap:.5rem}
   .chip{min-width:4.2rem;text-align:center;font-weight:800;font-size:1.15rem;padding:.3rem .45rem;border-radius:.45rem}
   .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--warn-bg);color:var(--warn)}
   .chip.serious{background:var(--serious-bg);color:var(--serious)} .chip.crit{background:var(--crit-bg);color:var(--crit)}
@@ -201,10 +211,10 @@
       <section><h3>🔧 Part hay hỏng <span class="tag" id="failsTag">90 ngày</span></h3><div class="body" id="fails"></div></section>
       <section><h3>🖥️ Model hay hỏng <span class="tag" id="failmTag">90 ngày</span></h3><div class="body" id="failm"></div></section>
     </div>
-    <div class="panel"><h2>🎬 Suất hủy theo rạp <span class="tag" id="cancelTag">tháng này</span></h2><div class="body cert2" id="cancelsites"></div></div>
-    <div class="panel"><h2>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h2><div class="body" id="lamps"></div></div>
-    <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag" id="certsTag">theo hạn</span></h2><div class="body cert2" id="certs"></div></div>
-    <div class="panel hero"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server</span></h2>
+    <div class="panel compact"><h2>🎬 Suất hủy theo rạp <span class="tag" id="cancelTag">tháng này</span></h2><div class="body cert2" id="cancelsites"></div></div>
+    <div class="panel compact"><h2>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h2><div class="body" id="lamps"></div></div>
+    <div class="panel compact"><h2>📜 Cert sắp hết hạn <span class="tag" id="certsTag">theo hạn</span></h2><div class="body cert2" id="certs"></div></div>
+    <div class="panel compact hero"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server</span></h2>
       <div class="body herobody">
         <div class="agebox"><h3>📽️ Projector &gt; 5 năm</h3><div class="body2" id="projage"></div></div>
         <div class="agebox"><h3>💽 Ổ cứng server đã già</h3><div class="body2" id="diskage"></div></div>
