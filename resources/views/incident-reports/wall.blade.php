@@ -54,7 +54,7 @@
   .kpi.crit .val{color:var(--crit)} .kpi.warn .val{color:var(--warn)} .kpi.serious .val{color:var(--serious)} .kpi.ok .val{color:var(--ok)}
   .kpi.crit{background:linear-gradient(180deg,var(--crit-bg),var(--surface))}
 
-  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.5fr 1.2fr .6fr .66fr;gap:.55rem;min-height:0}
+  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.5fr .85fr .95fr .66fr;gap:.55rem;min-height:0}
   .agebox{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;display:flex;flex-direction:column;overflow:hidden}
   .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
   .agebox .body2{padding:.3rem .45rem;overflow:auto;flex:1;min-height:0;column-count:2;column-gap:.7rem}
@@ -203,21 +203,21 @@
   <section class="main">
     <div class="panel hero"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category · model</span></h2>
       <div class="body herobody" id="dtypes"></div></div>
-    <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
-      <div class="body"><div class="spare" id="spare"></div></div></div>
-    <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
+    <div class="panel compact" style="grid-column:1;grid-row:2"><h2>🎬 Suất hủy theo rạp <span class="tag" id="cancelTag">tháng này</span></h2><div class="body cert2" id="cancelsites"></div></div>
+    <div class="panel" style="grid-column:2;grid-row:2 / span 2"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
       <div class="body chartbody"><div class="chart" id="chart"></div><div class="ystat" id="ystat"></div></div></div>
-    <div class="panel split splitc">
+    <div class="panel split splitc" style="grid-column:3;grid-row:2">
       <section><h3>🔧 Part hay hỏng <span class="tag" id="failsTag">90 ngày</span></h3><div class="body" id="fails"></div></section>
       <section><h3>🖥️ Model hay hỏng <span class="tag" id="failmTag">90 ngày</span></h3><div class="body" id="failm"></div></section>
     </div>
-    <div class="panel compact"><h2>🎬 Suất hủy theo rạp <span class="tag" id="cancelTag">tháng này</span></h2><div class="body cert2" id="cancelsites"></div></div>
-    <div class="panel compact"><h2>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h2><div class="body" id="lamps"></div></div>
-    <div class="panel compact"><h2>📜 Cert sắp hết hạn <span class="tag" id="certsTag">theo hạn</span></h2><div class="body cert2" id="certs"></div></div>
-    <div class="panel compact hero"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server</span></h2>
+    <div class="panel" style="grid-column:1;grid-row:3"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
+      <div class="body"><div class="spare" id="spare"></div></div></div>
+    <div class="panel compact" style="grid-column:3;grid-row:3"><h2>📜 Cert sắp hết hạn <span class="tag" id="certsTag">theo hạn</span></h2><div class="body cert2" id="certs"></div></div>
+    <div class="panel compact hero" style="grid-row:4"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server · bóng đèn</span></h2>
       <div class="body herobody">
         <div class="agebox"><h3>📽️ Projector &gt; 5 năm</h3><div class="body2" id="projage"></div></div>
         <div class="agebox"><h3>💽 Ổ cứng server đã già</h3><div class="body2" id="diskage"></div></div>
+        <div class="agebox"><h3>🔆 Bóng đèn sắp thay <span class="tag" style="margin-left:auto;font-size:.72rem;color:var(--muted);font-weight:600">theo giờ</span></h3><div class="body2" id="lamps"></div></div>
       </div></div>
   </section>
 
