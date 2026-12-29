@@ -1377,7 +1377,7 @@ class IncidentReportsController extends Controller
                 continue; // loại bảo trì/bảo dưỡng không phải part hỏng
             }
             $out[] = ['nm' => $name, 'n' => (int) $row->n];
-            if (count($out) >= 6) {
+            if (count($out) >= 12) {
                 break;
             }
         }
@@ -1397,7 +1397,7 @@ class IncidentReportsController extends Controller
                 'nm' => (string) ($r['model_name'] ?: '(Không rõ model)'),
                 'n' => (int) $r['incident_count'],
             ],
-            $failures->byModel($now->copy()->subDays(90), $now, 6)
+            $failures->byModel($now->copy()->subDays(90), $now, 12)
         );
     }
 
@@ -1417,7 +1417,7 @@ class IncidentReportsController extends Controller
                 'dev' => $dev !== '' ? $dev : (string) $r['name'],
                 'days' => (int) $r['days_left'],
             ];
-        }, array_slice($report['rows'], 0, 8));
+        }, array_slice($report['rows'], 0, 16));
     }
 
     /**

@@ -57,7 +57,11 @@
   .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.25fr 1fr 1fr 1.08fr;gap:.7rem;min-height:0}
   .agebox{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;display:flex;flex-direction:column;overflow:hidden}
   .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
-  .agebox .body2{padding:.35rem .5rem;overflow:auto;flex:1;min-height:0}
+  .agebox .body2{padding:.3rem .45rem;overflow:auto;flex:1;min-height:0;column-count:2;column-gap:.7rem}
+  .body2 .row{break-inside:avoid;padding:.22rem .4rem;gap:.4rem}
+  .body2 .chip{min-width:3.2rem;font-size:.9rem;padding:.2rem .3rem}
+  .body2 .meta b{font-size:.9rem}
+  .body2 .meta span{font-size:.75rem}
   .hero{grid-column:1 / -1}
   .herobody{display:flex!important;gap:1rem;align-items:stretch;overflow:hidden}
   .tcard{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;padding:.7rem .9rem;display:flex;flex-direction:column;overflow:hidden}
@@ -77,7 +81,8 @@
   .split{display:grid;grid-template-rows:1fr 1fr;min-height:0}
   .split>section{display:flex;flex-direction:column;min-height:0;overflow:hidden}
   .split>section+section{border-top:1px solid var(--line)}
-  .split h3{font-size:1.02rem;font-weight:700;padding:.55rem .95rem;display:flex;align-items:center;gap:.5rem}
+  .split h3{font-size:.96rem;font-weight:700;padding:.5rem .8rem;display:flex;align-items:center;gap:.4rem;white-space:nowrap;overflow:hidden}
+  .split h3 .tag{flex:none;white-space:nowrap}
   .split h3 .tag{margin-left:auto;font-size:.85rem;color:var(--muted);font-weight:600}
   .split .body{padding:.3rem .65rem .5rem;overflow:auto}
   .splitc{grid-template-rows:none;grid-template-columns:1fr 1fr}
@@ -111,6 +116,11 @@
 
   .row{display:flex;align-items:center;gap:.6rem;padding:.35rem .55rem;border-radius:.5rem}
   .row+.row{margin-top:.2rem} .row:nth-child(odd){background:rgba(255,255,255,.02)}
+  .cert2{column-count:2;column-gap:.8rem}
+  .cert2 .row{break-inside:avoid;padding:.28rem .45rem}
+  .cert2 .chip{min-width:3.2rem;font-size:.92rem;padding:.25rem .35rem}
+  .cert2 .meta b{font-size:.9rem}
+  .cert2 .meta span{font-size:.74rem}
   .chip{min-width:4.2rem;text-align:center;font-weight:800;font-size:1.15rem;padding:.3rem .45rem;border-radius:.45rem}
   .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--warn-bg);color:var(--warn)}
   .chip.serious{background:var(--serious-bg);color:var(--serious)} .chip.crit{background:var(--crit-bg);color:var(--crit)}
@@ -130,9 +140,11 @@
   .chart .col .v.hot{background:var(--crit)}
   .chart .col .m{font-size:.78rem;color:var(--faint)}
   .chart .col .n{font-size:.8rem;color:var(--muted);font-weight:600}
-  .ystat{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.5rem}
-  .ystat .s{background:var(--surface2);border:1px solid var(--line);border-radius:.55rem;padding:.5rem .6rem;text-align:center}
-  .ystat .s b{display:block;font-size:1.7rem;font-weight:800}
+  .chartbody{display:flex;flex-direction:column;overflow:hidden}
+  .chartbody .chart{flex:1;height:auto;min-height:2.5rem}
+  .ystat{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.4rem;flex:none}
+  .ystat .s{background:var(--surface2);border:1px solid var(--line);border-radius:.55rem;padding:.4rem .5rem;text-align:center}
+  .ystat .s b{display:block;font-size:1.4rem;font-weight:800}
   .ystat .s small{color:var(--muted);font-size:.82rem}
 
   .spare{display:flex;align-items:center;justify-content:space-around;gap:1rem;height:100%;padding:.4rem .6rem}
@@ -184,14 +196,14 @@
     <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
       <div class="body"><div class="spare" id="spare"></div></div></div>
     <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
-      <div class="body"><div class="chart" id="chart"></div><div class="ystat" id="ystat"></div></div></div>
+      <div class="body chartbody"><div class="chart" id="chart"></div><div class="ystat" id="ystat"></div></div></div>
     <div class="panel split splitc">
-      <section><h3>🔧 Part hay hỏng <span class="tag">loại bảo trì · 90 ngày</span></h3><div class="body" id="fails"></div></section>
-      <section><h3>🖥️ Model hay hỏng <span class="tag">90 ngày</span></h3><div class="body" id="failm"></div></section>
+      <section><h3>🔧 Part hay hỏng <span class="tag" id="failsTag">90 ngày</span></h3><div class="body" id="fails"></div></section>
+      <section><h3>🖥️ Model hay hỏng <span class="tag" id="failmTag">90 ngày</span></h3><div class="body" id="failm"></div></section>
     </div>
     <div class="panel"><h2>💡 Nguồn sáng máy chiếu <span class="tag" id="lsTag"></span></h2><div class="body" id="lightsrc"></div></div>
     <div class="panel"><h2>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h2><div class="body" id="lamps"></div></div>
-    <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
+    <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag" id="certsTag">theo hạn</span></h2><div class="body cert2" id="certs"></div></div>
     <div class="panel hero"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server</span></h2>
       <div class="body herobody">
         <div class="agebox"><h3>📽️ Projector &gt; 5 năm</h3><div class="body2" id="projage"></div></div>
@@ -220,6 +232,42 @@ const pad = x => String(x).padStart(2,"0");
 
 function certClass(d){ return d<=7?"crit":d<=14?"serious":d<=30?"warn":"ok"; }
 const stOrder = {crit:0,serious:1,warn:2,ok:3};
+
+/* ---- phân trang tự lật cho danh sách dài (mocking wall) ---- */
+const PAGERS = {};
+function setPager(id, items, perPage, renderFn, tagId, tagBase){
+  const p = PAGERS[id] || (PAGERS[id] = {page:0});
+  p.items = items||[]; p.perPage = perPage; p.render = renderFn; p.tagId = tagId; p.tagBase = tagBase;
+  drawPager(id);
+}
+function drawPager(id){
+  const p = PAGERS[id]; const el = $(id); if(!p || !el) return;
+  const pages = Math.max(1, Math.ceil(p.items.length / p.perPage));
+  if(p.page >= pages) p.page = 0;
+  p.render(el, p.items.slice(p.page*p.perPage, p.page*p.perPage + p.perPage), p);
+  const tag = p.tagId ? $(p.tagId) : null;
+  if(tag) tag.textContent = p.tagBase + (pages>1 ? " · "+(p.page+1)+"/"+pages : "");
+}
+function rotatePagers(){
+  for(const id in PAGERS){
+    const p = PAGERS[id];
+    const pages = Math.max(1, Math.ceil(p.items.length / p.perPage));
+    if(pages > 1){ p.page = (p.page+1) % pages; drawPager(id); }
+  }
+}
+function renderBarsPage(el, slice, p){
+  const mx = Math.max(1, ...p.items.map(f=>f.n||0));
+  el.innerHTML = slice.map(f=>`<div class="bar"><div class="t"><b>${esc(f.nm)}</b><span>${f.n} sự cố</span></div>
+    <div class="track"><div class="fill" style="width:${Math.round((f.n||0)/mx*100)}%"></div></div></div>`).join("")
+    || `<div class="row"><div class="meta"><span>Không có dữ liệu 90 ngày.</span></div></div>`;
+}
+function renderCertsPage(el, slice, p){
+  el.innerHTML = slice.map(c=>{
+    const cl = certClass(c.days);
+    const txt = c.days<0 ? (Math.abs(c.days)+"d quá") : (c.days+"d");
+    return `<div class="row"><div class="chip ${cl}">${txt}</div><div class="meta"><b>${esc(c.dev)}</b><span>${c.days<0?"ĐÃ HẾT HẠN":"còn hiệu lực"}</span></div></div>`;
+  }).join("") || `<div class="row"><div class="meta"><span>Không có cert nào sắp hết hạn. 🎉</span></div></div>`;
+}
 
 function renderBars(id, list){
   const el=$(id); if(!el) return;
@@ -326,13 +374,8 @@ function render(d){
   renderAge('diskage', d.server_disk, 'disk');
 
 
-  // certs
-  $("certs").innerHTML = (d.certs||[]).map(c=>{
-    const cl = certClass(c.days);
-    const txt = c.days<0 ? (Math.abs(c.days)+"d quá") : (c.days+"d");
-    return `<div class="row"><div class="chip ${cl}">${txt}</div><div class="meta"><b>${esc(c.dev)}</b>
-      <span>${c.days<0?"ĐÃ HẾT HẠN":"còn hiệu lực"}</span></div></div>`;}).join("")
-    || `<div class="row"><div class="meta"><span>Không có cert nào sắp hết hạn. 🎉</span></div></div>`;
+  // certs — 2 cột, tự lật trang
+  setPager("certs", d.certs, 6, renderCertsPage, "certsTag", "theo hạn");
 
   // monthly chart
   const mi = (d.monthly||[]).map(x=>x.incidents||0);
@@ -346,9 +389,9 @@ function render(d){
     <div class="s"><b class="num" style="color:var(--serious)">${k.cancels_year||0}</b><small>suất hủy cả năm</small></div>
     <div class="s"><b class="num" style="color:var(--ok)">${pct}</b><small>đã dùng / cam kết</small></div>`;
 
-  // hay hỏng: theo part (maintenance type) + theo model
-  renderBars("fails", d.fail_parts);
-  renderBars("failm", d.fail_models);
+  // hay hỏng: 4 món/trang, tự lật
+  setPager("fails", d.fail_parts, 4, renderBarsPage, "failsTag", "90 ngày");
+  setPager("failm", d.fail_models, 4, renderBarsPage, "failmTag", "90 ngày");
 
   // spare
   const sp = d.spare||{};
@@ -394,6 +437,7 @@ async function refresh(){
 tick(); setInterval(tick, 1000);
 refresh();
 setInterval(() => { cd--; if (cd<=0){ cd=60; refresh(); } $("cd").textContent = cd; }, 1000);
+setInterval(rotatePagers, 7000);
 </script>
 @endverbatim
 </body>
