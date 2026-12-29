@@ -204,8 +204,8 @@
     <div class="panel hero"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category · model</span></h2>
       <div class="body herobody" id="dtypes"></div></div>
     <div style="grid-column:1;grid-row:2 / span 2;display:flex;flex-direction:column;gap:.55rem;min-height:0">
-    <div class="panel compact" style="flex:.6 1 0;min-height:0"><h2>🎬 Suất hủy theo rạp <span class="tag" id="cancelTag">tháng này</span></h2><div class="body cert2" id="cancelsites"></div></div>
-    <div class="panel" style="flex:1.2 1 0;min-height:0"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
+    <div class="panel" style="flex:1.2 1 0;min-height:0"><h2>🎬 Suất hủy theo rạp <span class="tag" id="cancelTag">tháng này</span></h2><div class="body cert2" id="cancelsites"></div></div>
+    <div class="panel compact" style="flex:.6 1 0;min-height:0"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
       <div class="body"><div class="spare" id="spare"></div></div></div>
     </div>
     <div class="panel" style="grid-column:2;grid-row:2 / span 2"><h2 style="color:var(--crit)">📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
