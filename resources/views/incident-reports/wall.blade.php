@@ -43,18 +43,18 @@
   @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
 
   .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:.7rem}
-  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;padding:.8rem 1rem;position:relative;overflow:hidden}
-  .kpi .lab{color:var(--muted);font-size:.95rem;font-weight:600;text-transform:uppercase;letter-spacing:.8px}
-  .kpi .val{font-size:3.4rem;font-weight:800;line-height:1.05;margin-top:.15rem}
-  .kpi .sub{font-size:.92rem;color:var(--faint);margin-top:.15rem}
-  .kpi .ic{position:absolute;right:.9rem;top:.8rem;font-size:1.5rem;opacity:.75}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;padding:.5rem .85rem;position:relative;overflow:hidden}
+  .kpi .lab{color:var(--muted);font-size:.85rem;font-weight:600;text-transform:uppercase;letter-spacing:.7px}
+  .kpi .val{font-size:2.6rem;font-weight:800;line-height:1.05;margin-top:.1rem}
+  .kpi .sub{font-size:.8rem;color:var(--faint);margin-top:.08rem}
+  .kpi .ic{position:absolute;right:.8rem;top:.6rem;font-size:1.25rem;opacity:.7}
   .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:.35rem;background:var(--accent)}
   .kpi.ok::before{background:var(--ok)} .kpi.warn::before{background:var(--warn)}
   .kpi.serious::before{background:var(--serious)} .kpi.crit::before{background:var(--crit)}
   .kpi.crit .val{color:var(--crit)} .kpi.warn .val{color:var(--warn)} .kpi.serious .val{color:var(--serious)} .kpi.ok .val{color:var(--ok)}
   .kpi.crit{background:linear-gradient(180deg,var(--crit-bg),var(--surface))}
 
-  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.4fr 1fr 1fr 1fr;gap:.7rem;min-height:0}
+  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.25fr 1fr 1fr 1.08fr;gap:.7rem;min-height:0}
   .agebox{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;display:flex;flex-direction:column;overflow:hidden}
   .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
   .agebox .body2{padding:.35rem .5rem;overflow:auto;flex:1;min-height:0}
@@ -109,8 +109,8 @@
   .site.ok .st b{color:var(--ok)} .site.warn .st b{color:var(--warn)} .site.serious .st b{color:var(--serious)} .site.crit .st b{color:var(--crit)}
   .site .st small{color:var(--faint);font-size:.78rem}
 
-  .row{display:flex;align-items:center;gap:.6rem;padding:.5rem .6rem;border-radius:.5rem}
-  .row+.row{margin-top:.3rem} .row:nth-child(odd){background:rgba(255,255,255,.02)}
+  .row{display:flex;align-items:center;gap:.6rem;padding:.35rem .55rem;border-radius:.5rem}
+  .row+.row{margin-top:.2rem} .row:nth-child(odd){background:rgba(255,255,255,.02)}
   .chip{min-width:4.2rem;text-align:center;font-weight:800;font-size:1.15rem;padding:.3rem .45rem;border-radius:.45rem}
   .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--warn-bg);color:var(--warn)}
   .chip.serious{background:var(--serious-bg);color:var(--serious)} .chip.crit{background:var(--crit-bg);color:var(--crit)}
@@ -181,7 +181,8 @@
   <section class="main">
     <div class="panel hero"><h2>🖥️ Thiết bị theo loại <span class="tag">theo category · model</span></h2>
       <div class="body herobody" id="dtypes"></div></div>
-    <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
+    <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
+      <div class="body"><div class="spare" id="spare"></div></div></div>
     <div class="panel"><h2>📈 Sự cố &amp; suất hủy theo tháng <span class="tag" id="yr"></span></h2>
       <div class="body"><div class="chart" id="chart"></div><div class="ystat" id="ystat"></div></div></div>
     <div class="panel split splitc">
@@ -190,8 +191,7 @@
     </div>
     <div class="panel"><h2>💡 Nguồn sáng máy chiếu <span class="tag" id="lsTag"></span></h2><div class="body" id="lightsrc"></div></div>
     <div class="panel"><h2>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h2><div class="body" id="lamps"></div></div>
-    <div class="panel"><h2>📦 Kho spare part <span class="tag" id="spareTag"></span></h2>
-      <div class="body"><div class="spare" id="spare"></div></div></div>
+    <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag">theo hạn</span></h2><div class="body" id="certs"></div></div>
     <div class="panel hero"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server</span></h2>
       <div class="body herobody">
         <div class="agebox"><h3>📽️ Projector &gt; 5 năm</h3><div class="body2" id="projage"></div></div>
