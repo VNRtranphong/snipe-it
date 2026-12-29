@@ -317,7 +317,7 @@ function renderDeviceTypes(types, ls){
   });
   // donut thứ 4: nguồn sáng máy chiếu (Laser / Xenon→Laser / Xenon)
   if(ls && ls.total){
-    const parts=[{k:'laser',lab:'Laser (gốc)',c:'#4f8cf0'},{k:'upgraded',lab:'Xenon → Laser',c:'#36c46b'},{k:'xenon',lab:'Xenon',c:'#e0a93f'},{k:'unknown',lab:'Chưa phân loại',c:'#9aa7bd'}];
+    const parts=[{k:'laser',lab:'Máy Laser',c:'#4f8cf0'},{k:'upgraded',lab:'Máy Xenon → Laser',c:'#36c46b'},{k:'xenon',lab:'Máy Xenon',c:'#e0a93f'},{k:'unknown',lab:'Chưa phân loại',c:'#9aa7bd'}];
     const total=ls.total||0; let off=0;
     const segs=parts.map(p=>{
       const v=ls[p.k]||0, len=total?(v/total)*C:0;
@@ -327,7 +327,7 @@ function renderDeviceTypes(types, ls){
     const leg=parts.filter(p=>(ls[p.k]||0)>0).map(p=>`<div class="tlg"><span class="sw" style="background:${p.c}"></span><span class="nm">${p.lab}</span><b class="num" style="color:${p.c}">${ls[p.k]||0}</b></div>`).join("");
     cards.push(`<div class="tcard">
       <div class="th">💡 <b>Nguồn sáng</b><span class="tt num">${total}</span></div>
-      <div class="trow">${donut(segs,total,'máy chiếu')}<div class="tleg">${leg}</div></div></div>`);
+      <div class="trow">${donut(segs,total,'máy chiếu')}<div class="tleg" style="column-count:1">${leg}</div></div></div>`);
   }
   el.innerHTML = cards.join("") || `<div class="row"><div class="meta"><span>Chưa có dữ liệu thiết bị.</span></div></div>`;
 }
@@ -344,7 +344,7 @@ function renderLightSources(ls){
   const tag=$("lsTag");
   if(!ls || !ls.total){ el.innerHTML=`<div class="row"><div class="meta"><span>Chưa gán nguồn sáng cho máy chiếu.</span></div></div>`; if(tag) tag.textContent=''; return; }
   if(tag) tag.textContent=ls.total+' máy';
-  const parts=[{k:'laser',lab:'Laser (gốc)',c:'var(--accent)'},{k:'upgraded',lab:'Xenon → Laser',c:'var(--ok)'},{k:'xenon',lab:'Xenon',c:'var(--brand)'}];
+  const parts=[{k:'laser',lab:'Máy Laser',c:'var(--accent)'},{k:'upgraded',lab:'Máy Xenon → Laser',c:'var(--ok)'},{k:'xenon',lab:'Máy Xenon',c:'var(--brand)'}];
   const total=ls.total||0;
   const seg=parts.map(p=>`<i style="width:${total?((ls[p.k]||0)/total*100):0}%;background:${p.c}"></i>`).join("");
   const rows=parts.map(p=>`<div class="lsrow"><span class="sw" style="background:${p.c}"></span><span class="nm">${p.lab}</span><b class="num">${ls[p.k]||0}</b></div>`).join("");
@@ -400,7 +400,7 @@ function render(d){
 
   // device types (donut)
   renderDeviceTypes(d.device_types, d.light_sources);
-  setPager("cancelsites", d.cancel_sites, 6, renderCancelPage, "cancelTag", "tháng này");
+  setPager("cancelsites", d.cancel_sites, 8, renderCancelPage, "cancelTag", "tháng này");
   renderLamps(d.lamps);
   renderAge('projage', d.projector_age, 'proj');
   renderAge('diskage', d.server_disk, 'disk');
