@@ -1017,6 +1017,7 @@ class IncidentReportsController extends Controller
             'projector_age' => $this->wallProjectorAge(),
             'server_disk' => $this->wallServerDiskAge(),
             'sites' => $this->wallSites($overview, $openRows),
+            'cancel_sites' => $this->wallCancelSites($rows, $year, $month),
             'monthly' => $this->wallMonthly($k),
             'fail_parts' => $this->wallFailParts($now),
             'fail_models' => $this->wallFailModels($failures, $now),
@@ -1332,6 +1333,42 @@ class IncidentReportsController extends Controller
     }
 
     /**
+     * Cancelled shows grouped by cinema for the current month, most first.
+     * Reads the per-incident cancelled-show count the KPI service aggregates.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array{nm: string, n: int}>
+     */
+    private function wallCancelSites(array $rows, int $year, int $month): array
+    {
+        $bySite = [];
+        foreach ($rows as $r) {
+            if (! empty($r['is_maintenance'])) {
+                continue;
+            }
+            $start = $r['start_at'] ?? null;
+            if (! $start instanceof Carbon || (int) $start->format('Y') !== $year || (int) $start->format('n') !== $month) {
+                continue;
+            }
+            $n = (int) ($r['cancelled_count'] ?? 0);
+            if ($n <= 0) {
+                continue;
+            }
+            $site = (string) ($r['site'] ?? '') !== '' ? (string) $r['site'] : '(chưa rõ rạp)';
+            $bySite[$site] = ($bySite[$site] ?? 0) + $n;
+        }
+
+        arsort($bySite);
+
+        $out = [];
+        foreach ($bySite as $nm => $n) {
+            $out[] = ['nm' => (string) $nm, 'n' => (int) $n];
+        }
+
+        return $out;
+    }
+
+    /**
      * Incidents and cancelled shows per month (Jan–Dec) for the chart.
      *
      * @param  array<string, mixed>  $k  IncidentKpiService::build() result
@@ -1409,15 +1446,29 @@ class IncidentReportsController extends Controller
      */
     private function wallCerts(array $report): array
     {
+        // Chỉ lấy server đang dùng, đang ở rạp: bỏ hàng hư/thanh lý, bỏ HO/MEP/Projection
+        // và các asset chưa gán vị trí (nằm kho/bảng hủy).
+        $rows = array_filter($report['rows'], function (array $r): bool {
+            $site = (string) ($r['site'] ?? '');
+            if ($site === '' || $site === InventoryRepository::NO_SITE) {
+                return false;
+            }
+            if (InventoryRepository::isExcludedSite($site)) {
+                return false;
+            }
+
+            return ! InventoryRepository::isBrokenStatus((string) ($r['status'] ?? ''));
+        });
+
         return array_map(function (array $r): array {
             $where = trim(((string) $r['site']).($r['hall'] !== '' ? ' Hall '.$r['hall'] : ''));
-            $dev = trim(((string) $r['model']).($where !== '' ? ' · '.$where : ''));
 
             return [
-                'dev' => $dev !== '' ? $dev : (string) $r['name'],
+                'dev' => $where !== '' ? $where : (string) $r['name'],
+                'mdl' => (string) $r['model'],
                 'days' => (int) $r['days_left'],
             ];
-        }, array_slice($report['rows'], 0, 16));
+        }, array_slice(array_values($rows), 0, 16));
     }
 
     /**

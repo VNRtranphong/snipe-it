@@ -23,7 +23,7 @@
   body{background:var(--bg);color:var(--ink);
     font-family:"WallVN","Segoe UI","Ubuntu","Noto Sans","DejaVu Sans",system-ui,-apple-system,Roboto,Arial,sans-serif;
     height:100vh;overflow:hidden;font-variant-numeric:tabular-nums;letter-spacing:.2px}
-  .wall{height:100vh;display:grid;grid-template-rows:auto auto 1fr auto;gap:.7rem;padding:.8rem 1.1rem}
+  .wall{height:100vh;display:grid;grid-template-rows:auto auto 1fr auto;gap:.5rem;padding:.55rem 1.1rem .55rem;box-sizing:border-box}
   .num{font-variant-numeric:tabular-nums lining-nums}
   svg text{font-family:inherit}
   ::-webkit-scrollbar{width:.5rem} ::-webkit-scrollbar-thumb{background:var(--line);border-radius:.3rem}
@@ -54,7 +54,7 @@
   .kpi.crit .val{color:var(--crit)} .kpi.warn .val{color:var(--warn)} .kpi.serious .val{color:var(--serious)} .kpi.ok .val{color:var(--ok)}
   .kpi.crit{background:linear-gradient(180deg,var(--crit-bg),var(--surface))}
 
-  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.25fr 1fr 1fr 1.08fr;gap:.7rem;min-height:0}
+  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.25fr 1fr 1fr 1.05fr;gap:.55rem;min-height:0}
   .agebox{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;display:flex;flex-direction:column;overflow:hidden}
   .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
   .agebox .body2{padding:.3rem .45rem;overflow:auto;flex:1;min-height:0;column-count:2;column-gap:.7rem}
@@ -63,14 +63,14 @@
   .body2 .meta b{font-size:.9rem}
   .body2 .meta span{font-size:.75rem}
   .hero{grid-column:1 / -1}
-  .herobody{display:flex!important;gap:1rem;align-items:stretch;overflow:hidden}
-  .tcard{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;padding:.7rem .9rem;display:flex;flex-direction:column;overflow:hidden}
-  .tcard .th{display:flex;align-items:center;gap:.5rem;font-size:1.3rem;font-weight:700;margin-bottom:.35rem}
+  .herobody{display:flex!important;gap:.7rem;align-items:stretch;overflow:hidden}
+  .tcard{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;padding:.6rem .7rem;display:flex;flex-direction:column;overflow:hidden}
+  .tcard .th{display:flex;align-items:center;gap:.4rem;font-size:1.15rem;font-weight:700;margin-bottom:.3rem}
   .tcard .th .tt{margin-left:auto;font-size:1.9rem;font-weight:800;color:var(--accent)}
-  .trow{display:flex;align-items:stretch;gap:.8rem;flex:1;min-height:0;overflow:hidden}
-  .tdonut{height:min(9.5rem,100%);width:auto;aspect-ratio:1;flex:none;align-self:center}
-  .tleg{flex:1;min-width:0;min-height:0;overflow:auto;column-count:2;column-gap:1.1rem}
-  .tlg{display:flex;align-items:center;gap:.45rem;padding:.22rem 0;font-size:1.02rem;break-inside:avoid}
+  .trow{display:flex;align-items:stretch;gap:.6rem;flex:1;min-height:0;overflow:hidden}
+  .tdonut{width:min(8.2rem,40%);height:auto;aspect-ratio:1;flex:none;align-self:center}
+  .tleg{flex:1;min-width:0;min-height:0;overflow:auto;column-count:2;column-gap:.6rem}
+  .tlg{display:flex;align-items:center;gap:.4rem;padding:.18rem 0;font-size:.95rem;break-inside:avoid}
   .tlg .sw{width:.85rem;height:.85rem;border-radius:.22rem;flex:none}
   .tlg .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
   .tlg b{font-weight:800} .tlg .pc{color:var(--faint);width:2.8rem;text-align:right;font-size:.9rem}
@@ -119,8 +119,8 @@
   .cert2{column-count:2;column-gap:.8rem}
   .cert2 .row{break-inside:avoid;padding:.28rem .45rem}
   .cert2 .chip{min-width:3.2rem;font-size:.92rem;padding:.25rem .35rem}
-  .cert2 .meta b{font-size:.9rem}
-  .cert2 .meta span{font-size:.74rem}
+  .cert2 .meta b{font-size:.9rem;white-space:normal;overflow:hidden;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .cert2 .meta span{font-size:.74rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .chip{min-width:4.2rem;text-align:center;font-weight:800;font-size:1.15rem;padding:.3rem .45rem;border-radius:.45rem}
   .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--warn-bg);color:var(--warn)}
   .chip.serious{background:var(--serious-bg);color:var(--serious)} .chip.crit{background:var(--crit-bg);color:var(--crit)}
@@ -201,7 +201,7 @@
       <section><h3>🔧 Part hay hỏng <span class="tag" id="failsTag">90 ngày</span></h3><div class="body" id="fails"></div></section>
       <section><h3>🖥️ Model hay hỏng <span class="tag" id="failmTag">90 ngày</span></h3><div class="body" id="failm"></div></section>
     </div>
-    <div class="panel"><h2>💡 Nguồn sáng máy chiếu <span class="tag" id="lsTag"></span></h2><div class="body" id="lightsrc"></div></div>
+    <div class="panel"><h2>🎬 Suất hủy theo rạp <span class="tag" id="cancelTag">tháng này</span></h2><div class="body cert2" id="cancelsites"></div></div>
     <div class="panel"><h2>🔆 Bóng đèn sắp thay <span class="tag">theo giờ</span></h2><div class="body" id="lamps"></div></div>
     <div class="panel"><h2>📜 Cert sắp hết hạn <span class="tag" id="certsTag">theo hạn</span></h2><div class="body cert2" id="certs"></div></div>
     <div class="panel hero"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server</span></h2>
@@ -265,7 +265,9 @@ function renderCertsPage(el, slice, p){
   el.innerHTML = slice.map(c=>{
     const cl = certClass(c.days);
     const txt = c.days<0 ? (Math.abs(c.days)+"d quá") : (c.days+"d");
-    return `<div class="row"><div class="chip ${cl}">${txt}</div><div class="meta"><b>${esc(c.dev)}</b><span>${c.days<0?"ĐÃ HẾT HẠN":"còn hiệu lực"}</span></div></div>`;
+    const st = c.days<0 ? "ĐÃ HẾT HẠN" : "còn hiệu lực";
+    const sub = c.mdl ? (c.mdl+" · "+st) : st;
+    return `<div class="row"><div class="chip ${cl}">${txt}</div><div class="meta"><b>${esc(c.dev)}</b><span>${esc(sub)}</span></div></div>`;
   }).join("") || `<div class="row"><div class="meta"><span>Không có cert nào sắp hết hạn. 🎉</span></div></div>`;
 }
 
@@ -278,19 +280,20 @@ function renderBars(id, list){
     || `<div class="row"><div class="meta"><span>Không có dữ liệu 90 ngày.</span></div></div>`;
 }
 
-function renderDeviceTypes(types){
+function renderDeviceTypes(types, ls){
   const el=$("dtypes"); if(!el) return;
   const arr=types||[];
-  if(!arr.length){ el.innerHTML=`<div class="row"><div class="meta"><span>Chưa có category Projector/Server/Processor.</span></div></div>`; return; }
   const pal=['#4f8cf0','#36c46b','#e0a93f','#a07cf0','#2bb8c4','#ef6d6d','#8bd34f','#f08a3c','#c77dff','#4dd0e1','#f2b63a','#9aa7bd'];
-  el.innerHTML = arr.map(t=>{
-    const total=t.count||0;
-    const models=(t.models||[]);
-    const R=50,C=2*Math.PI*R,cx=64,cy=64,sw=20; let off=0;
+  const R=50,C=2*Math.PI*R,cx=64,cy=64,sw=20;
+  const donut=(segs,total,sub)=>`<svg viewBox="0 0 128 128" class="tdonut"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="${sw}"/>${segs}
+      <text x="64" y="60" text-anchor="middle" fill="var(--ink)" font-size="27" font-weight="800">${total}</text>
+      <text x="64" y="78" text-anchor="middle" fill="var(--muted)" font-size="10">${sub}</text></svg>`;
+  const cards = arr.map(t=>{
+    const total=t.count||0, models=(t.models||[]); let off=0;
     const segs=models.map((m,i)=>{
       const len=total?((m.n||0)/total)*C:0;
       const c=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${pal[i%pal.length]}" stroke-width="${sw}" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
-      off+=len; return c;
+      off+=len; return len>0?c:'';
     }).join("");
     const leg=models.map((m,i)=>{
       const c=pal[i%pal.length];
@@ -298,13 +301,30 @@ function renderDeviceTypes(types){
     }).join("");
     return `<div class="tcard">
       <div class="th">${t.ic||'🖥️'} <b>${esc(t.type)}</b><span class="tt num">${total}</span></div>
-      <div class="trow">
-        <svg viewBox="0 0 128 128" class="tdonut"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="${sw}"/>${segs}
-          <text x="64" y="60" text-anchor="middle" fill="var(--ink)" font-size="27" font-weight="800">${total}</text>
-          <text x="64" y="78" text-anchor="middle" fill="var(--muted)" font-size="10">thiết bị</text></svg>
-        <div class="tleg">${leg}</div>
-      </div></div>`;
-  }).join("");
+      <div class="trow">${donut(segs,total,'thiết bị')}<div class="tleg">${leg}</div></div></div>`;
+  });
+  // donut thứ 4: nguồn sáng máy chiếu (Laser / Xenon→Laser / Xenon)
+  if(ls && ls.total){
+    const parts=[{k:'laser',lab:'Laser (gốc)',c:'#4f8cf0'},{k:'upgraded',lab:'Xenon → Laser',c:'#36c46b'},{k:'xenon',lab:'Xenon',c:'#e0a93f'},{k:'unknown',lab:'Chưa phân loại',c:'#9aa7bd'}];
+    const total=ls.total||0; let off=0;
+    const segs=parts.map(p=>{
+      const v=ls[p.k]||0, len=total?(v/total)*C:0;
+      const c=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${p.c}" stroke-width="${sw}" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
+      off+=len; return len>0?c:'';
+    }).join("");
+    const leg=parts.filter(p=>(ls[p.k]||0)>0).map(p=>`<div class="tlg"><span class="sw" style="background:${p.c}"></span><span class="nm">${p.lab}</span><b class="num" style="color:${p.c}">${ls[p.k]||0}</b></div>`).join("");
+    cards.push(`<div class="tcard">
+      <div class="th">💡 <b>Nguồn sáng</b><span class="tt num">${total}</span></div>
+      <div class="trow">${donut(segs,total,'máy chiếu')}<div class="tleg">${leg}</div></div></div>`);
+  }
+  el.innerHTML = cards.join("") || `<div class="row"><div class="meta"><span>Chưa có dữ liệu thiết bị.</span></div></div>`;
+}
+
+function renderCancelPage(el, slice, p){
+  el.innerHTML = slice.map(c=>{
+    const cl = c.n>=5?'crit':(c.n>=3?'serious':'warn');
+    return `<div class="row"><div class="chip ${cl}">${c.n}</div><div class="meta"><b>${esc(c.nm)}</b><span>suất hủy</span></div></div>`;
+  }).join("") || `<div class="row"><div class="meta"><span>Tháng này chưa có suất hủy. 🎉</span></div></div>`;
 }
 
 function renderLightSources(ls){
@@ -367,15 +387,15 @@ function render(d){
     <div class="lab">${t.lab}</div><div class="val num">${esc(t.val)}</div><div class="sub">${esc(t.sub)}</div></div>`).join("");
 
   // device types (donut)
-  renderDeviceTypes(d.device_types);
-  renderLightSources(d.light_sources);
+  renderDeviceTypes(d.device_types, d.light_sources);
+  setPager("cancelsites", d.cancel_sites, 6, renderCancelPage, "cancelTag", "tháng này");
   renderLamps(d.lamps);
   renderAge('projage', d.projector_age, 'proj');
   renderAge('diskage', d.server_disk, 'disk');
 
 
   // certs — 2 cột, tự lật trang
-  setPager("certs", d.certs, 6, renderCertsPage, "certsTag", "theo hạn");
+  setPager("certs", d.certs, 4, renderCertsPage, "certsTag", "theo hạn");
 
   // monthly chart
   const mi = (d.monthly||[]).map(x=>x.incidents||0);
