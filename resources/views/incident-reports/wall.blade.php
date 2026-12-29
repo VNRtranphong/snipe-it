@@ -59,13 +59,13 @@
   .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
   .agebox .body2{padding:.35rem .5rem;overflow:auto;flex:1;min-height:0}
   .hero{grid-column:1 / -1}
-  .herobody{display:flex!important;gap:1rem;align-items:stretch}
-  .tcard{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;padding:.7rem .9rem;display:flex;flex-direction:column}
+  .herobody{display:flex!important;gap:1rem;align-items:stretch;overflow:hidden}
+  .tcard{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;padding:.7rem .9rem;display:flex;flex-direction:column;overflow:hidden}
   .tcard .th{display:flex;align-items:center;gap:.5rem;font-size:1.3rem;font-weight:700;margin-bottom:.35rem}
   .tcard .th .tt{margin-left:auto;font-size:1.9rem;font-weight:800;color:var(--accent)}
-  .trow{display:flex;align-items:center;gap:.8rem;flex:1;min-height:0}
-  .tdonut{width:9.5rem;height:9.5rem;flex:none}
-  .tleg{flex:1;min-width:0;overflow:auto;column-count:2;column-gap:1.1rem}
+  .trow{display:flex;align-items:stretch;gap:.8rem;flex:1;min-height:0;overflow:hidden}
+  .tdonut{height:min(9.5rem,100%);width:auto;aspect-ratio:1;flex:none;align-self:center}
+  .tleg{flex:1;min-width:0;min-height:0;overflow:auto;column-count:2;column-gap:1.1rem}
   .tlg{display:flex;align-items:center;gap:.45rem;padding:.22rem 0;font-size:1.02rem;break-inside:avoid}
   .tlg .sw{width:.85rem;height:.85rem;border-radius:.22rem;flex:none}
   .tlg .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
@@ -147,7 +147,7 @@
   .foot .lead{display:flex;align-items:center;gap:.55rem;font-weight:800;color:var(--crit);white-space:nowrap;font-size:1.05rem}
   .foot .lead .b{width:.85rem;height:.85rem;border-radius:50%;background:var(--crit);animation:pulse 1.4s infinite}
   .ticker{flex:1;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent)}
-  .ticker .track{display:inline-block;padding-left:100%;animation:scroll 48s linear infinite}
+  .ticker .track{display:inline-block;padding-left:100%;animation:scroll 100s linear infinite}
   .ticker .it{display:inline-block;margin:0 2rem;font-size:1.05rem}
   .ticker .it b{color:var(--ink)} .ticker .it .c{color:var(--accent);font-weight:700} .ticker .it .d{color:var(--muted)}
   .ticker .it .s-open{color:var(--warn);font-weight:700} .ticker .it .s-done{color:var(--ok);font-weight:700}
