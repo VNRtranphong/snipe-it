@@ -169,7 +169,7 @@
                     Số liệu trên chỉ tính thiết bị đang ở rạp. Không tính
                     @if ($brokenTotal)<a href="{{ route('incident-reports.broken-devices') }}">{{ $brokenTotal }} thiết bị hư / đã thanh lý</a>@endif
                     @if ($brokenTotal && $offsiteCount) và @endif
-                    @if ($offsiteCount)<a href="#ir-ov-offsite">{{ $offsiteCount }} thiết bị ở {{ implode(', ', array_column($offsiteList, 'site')) }}</a> – xem bảng riêng bên dưới@endif.
+                    @if ($offsiteCount)<a href="#ir-ov-offsite">{{ $offsiteCount }} thiết bị ở {{ implode(', ', array_column($offsiteList, 'site')) }}</a> – xem bảng riêng bên dưới.@endif
                 </p>
             @endif
 
