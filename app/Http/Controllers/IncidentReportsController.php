@@ -664,7 +664,7 @@ class IncidentReportsController extends Controller
     }
 
     /** Tra cứu thiết bị: separate page (data comes from inventory()). */
-    public function inventoryPage(Request $request, InventoryRepository $inventory, BrokenDeviceReportService $broken): View
+    public function inventoryPage(Request $request, InventoryRepository $inventory): View
     {
         $overview = $inventory->cachedOverview($request->boolean('refresh'));
 
@@ -677,10 +677,18 @@ class IncidentReportsController extends Controller
             }
         }
 
+        // Số thiết bị hư/thanh lý cho dòng link; không được làm sập trang tra cứu.
+        $brokenTotal = 0;
+        try {
+            $brokenTotal = Asset::whereIn('status_id', InventoryRepository::brokenStatusIds())->count();
+        } catch (\Throwable $e) {
+            Log::warning('equipment-lookup broken count failed: '.$e->getMessage());
+        }
+
         return view('incident-reports.inventory', [
             'overview' => $overview,
             'siteLocations' => $siteLocations,
-            'brokenTotal' => $broken->count(),
+            'brokenTotal' => $brokenTotal,
             'inventoryCategories' => Category::where('category_type', 'asset')->orderBy('name')->get(['id', 'name']),
             'inventoryModels' => AssetModel::orderBy('name')->get(['id', 'name', 'model_number', 'category_id']),
         ]);
