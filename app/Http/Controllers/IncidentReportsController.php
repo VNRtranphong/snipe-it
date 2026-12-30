@@ -18,6 +18,7 @@ use App\Services\MaintenanceForms\IncidentKpiService;
 use App\Services\MaintenanceForms\IncidentReportRepository;
 use App\Services\MaintenanceForms\IncidentStatsService;
 use App\Services\MaintenanceForms\IncidentSummaryExporter;
+use App\Services\MaintenanceForms\BrokenDeviceReportService;
 use App\Services\MaintenanceForms\InventoryRepository;
 use App\Services\MaintenanceForms\CertificateReportService;
 use App\Services\MaintenanceForms\CinemaOverviewService;
@@ -663,7 +664,7 @@ class IncidentReportsController extends Controller
     }
 
     /** Tra cứu thiết bị: separate page (data comes from inventory()). */
-    public function inventoryPage(Request $request, InventoryRepository $inventory): View
+    public function inventoryPage(Request $request, InventoryRepository $inventory, BrokenDeviceReportService $broken): View
     {
         $overview = $inventory->cachedOverview($request->boolean('refresh'));
 
@@ -679,6 +680,7 @@ class IncidentReportsController extends Controller
         return view('incident-reports.inventory', [
             'overview' => $overview,
             'siteLocations' => $siteLocations,
+            'brokenTotal' => $broken->count(),
             'inventoryCategories' => Category::where('category_type', 'asset')->orderBy('name')->get(['id', 'name']),
             'inventoryModels' => AssetModel::orderBy('name')->get(['id', 'name', 'model_number', 'category_id']),
         ]);
@@ -1573,6 +1575,23 @@ class IncidentReportsController extends Controller
     // ------------------------------------------------------------------
 
     /** Report of every xenon lamp: serial, cost, where installed, hours used vs rated. */
+    /** "Thiết bị hư / thanh lý": mọi asset mang nhãn hư, tách khỏi mọi báo cáo khác. */
+    public function brokenDevices(BrokenDeviceReportService $broken): View
+    {
+        return view('incident-reports.broken-devices', [
+            'report' => $broken->report(),
+        ]);
+    }
+
+    /** Excel download of the broken-device report. */
+    public function brokenDevicesExport(BrokenDeviceReportService $broken): BinaryFileResponse
+    {
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'broken_'.Str::random(16).'.xlsx';
+        $broken->export($broken->report(), $path);
+
+        return response()->download($path, 'Thiet_bi_hu_'.Carbon::now()->format('d-m-Y').'.xlsx')->deleteFileAfterSend(true);
+    }
+
     public function xenonLamps(XenonLampReportService $lamps): View
     {
         return view('incident-reports.xenon-lamps', [

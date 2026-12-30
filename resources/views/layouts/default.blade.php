@@ -667,6 +667,14 @@
                                 </a>
                             </li>
 
+                            {{-- Thiết bị hư / đã thanh lý (tách khỏi mọi đếm & báo cáo) --}}
+                            <li{!! (request()->is('incident-reports/broken-devices*') ? ' class="active" aria-current="page"' : '') !!}>
+                                <a href="{{ route('incident-reports.broken-devices') }}">
+                                    <i class="fas fa-ban fa-fw" aria-hidden="true"></i>
+                                    <span>Thiết bị hư / thanh lý</span>
+                                </a>
+                            </li>
+
 
                         @can('view', \App\Models\License::class)
                             <li{!! (request()->is('licenses*') ? ' class="active" aria-current="page"' : '') !!}>

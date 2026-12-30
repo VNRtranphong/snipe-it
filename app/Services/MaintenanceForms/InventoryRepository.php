@@ -114,6 +114,23 @@ class InventoryRepository
         return false;
     }
 
+    /**
+     * Status-label IDs meaning "broken / disposed" (see BROKEN_STATUS_PATTERNS).
+     * Lets SQL queries exclude such assets by status_id without loading rows.
+     *
+     * @return list<int>
+     */
+    public static function brokenStatusIds(): array
+    {
+        return \App\Models\Statuslabel::query()
+            ->get(['id', 'name'])
+            ->filter(fn ($s): bool => self::isBrokenStatus($s->name))
+            ->pluck('id')
+            ->map(fn ($v): int => (int) $v)
+            ->values()
+            ->all();
+    }
+
     public static function isExcludedSite(string $site): bool
     {
         $key = trim(preg_replace('/\s+/', ' ', \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($site))));

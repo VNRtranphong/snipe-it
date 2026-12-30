@@ -51,6 +51,7 @@ class CinemaOverviewService
         $devices = DB::table('assets')
             ->whereIn('rtd_location_id', $ids)
             ->whereNull('deleted_at')
+            ->whereNotIn('status_id', InventoryRepository::brokenStatusIds())
             ->count();
 
         $open = $this->incidentQuery($ids)

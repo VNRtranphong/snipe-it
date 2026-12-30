@@ -164,13 +164,12 @@
                 $offsiteList = $overview['offsite'] ?? [];
                 $offsiteCount = array_sum(array_map(fn ($g) => count($g['items']), $offsiteList));
             @endphp
-            @if (count($brokenList) || $offsiteCount)
+            @if ($brokenTotal || $offsiteCount)
                 <p class="text-muted" style="font-size:12px; margin:0 0 12px; clear:both; width:100%">
                     Số liệu trên chỉ tính thiết bị đang ở rạp. Không tính
-                    @if (count($brokenList))<a href="#ir-ov-broken">{{ count($brokenList) }} thiết bị hư không thể sử dụng / đã thanh lý</a>@endif
-                    @if (count($brokenList) && $offsiteCount) và @endif
-                    @if ($offsiteCount)<a href="#ir-ov-offsite">{{ $offsiteCount }} thiết bị ở {{ implode(', ', array_column($offsiteList, 'site')) }}</a>@endif
-                    – xem bảng riêng bên dưới.
+                    @if ($brokenTotal)<a href="{{ route('incident-reports.broken-devices') }}">{{ $brokenTotal }} thiết bị hư / đã thanh lý</a>@endif
+                    @if ($brokenTotal && $offsiteCount) và @endif
+                    @if ($offsiteCount)<a href="#ir-ov-offsite">{{ $offsiteCount }} thiết bị ở {{ implode(', ', array_column($offsiteList, 'site')) }}</a> – xem bảng riêng bên dưới@endif.
                 </p>
             @endif
 
@@ -280,40 +279,6 @@
             @else
                 <div class="box box-default"><div class="box-body text-muted">Chưa có Projector / Server / Processor nào được gán rạp.</div></div>
             @endif
-
-            {{-- ====== Báo cáo riêng: hư không thể sửa chữa ====== --}}
-            <div class="box box-danger" id="ir-ov-broken">
-                <div class="box-header with-border">
-                    <h2 class="box-title"><i class="fas fa-ban" aria-hidden="true"></i> Thiết bị hư không thể sử dụng / đã thanh lý ({{ count($brokenList) }})</h2>
-                </div>
-                <div class="box-body">
-                    @if (count($brokenList))
-                        <p class="text-muted" style="font-size:12px; margin-top:0">Các thiết bị có Status Label "Hư - không thể sử dụng" hoặc "Đã thanh lý Hủy". Không tính vào số thiết bị và số đủ/thiếu của rạp.</p>
-                        <div class="table-responsive">
-                            <table class="table table-striped table-condensed table-hover">
-                                <thead><tr><th>#</th><th>Rạp / nơi để</th><th>Phòng</th><th>Loại</th><th>Tên thiết bị</th><th>Model</th><th>Serial</th><th>Mã TS</th><th>Status</th></tr></thead>
-                                <tbody>
-                                    @foreach ($brokenList as $i => $b)
-                                        <tr>
-                                            <td>{{ $i + 1 }}</td>
-                                            <td>{{ $b['site'] ?: \App\Services\MaintenanceForms\InventoryRepository::NO_SITE }}</td>
-                                            <td>{{ $b['hall'] !== '' ? 'Hall '.$b['hall'].(! empty($b['hall_guessed']) ? '*' : '') : '' }}</td>
-                                            <td>{{ $b['kind'] }}</td>
-                                            <td><a href="{{ url('hardware/'.$b['id']) }}">{{ $b['name'] ?: $b['asset_tag'] }}</a></td>
-                                            <td>{{ $b['model'] }}</td>
-                                            <td><code>{{ $b['serial'] }}</code></td>
-                                            <td>{{ $b['asset_tag'] }}</td>
-                                            <td><span class="label label-danger">{{ $b['status'] }}</span></td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                    @else
-                        <p class="text-muted" style="margin:0">Không có Projector / Server / Processor nào mang Status Label "Hư - không thể sử dụng" hoặc "Đã thanh lý Hủy".</p>
-                    @endif
-                </div>
-            </div>
 
             {{-- ====== Báo cáo riêng: VP HO / MEP / Projection ====== --}}
             <div class="box box-default" id="ir-ov-offsite">

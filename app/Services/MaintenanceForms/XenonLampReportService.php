@@ -82,6 +82,9 @@ class XenonLampReportService
         $value = 0.0;
         $installed = 0;
         foreach ($lamps as $lamp) {
+            if (InventoryRepository::isBrokenStatus($lamp->status?->name)) {
+                continue; // đèn nhãn hư / thanh lý: để báo cáo thiết bị hư riêng
+            }
             $used = $usedCol ? $toInt($lamp->{$usedCol}) : 0;
             $limit = $limitCol ? $toInt($lamp->{$limitCol}) : 0;
             $pct = $limit > 0 ? round(100 * $used / $limit, 1) : null;
