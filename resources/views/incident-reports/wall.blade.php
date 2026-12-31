@@ -57,6 +57,7 @@
   .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.5fr 1.2fr .6fr .66fr;gap:.55rem;min-height:0}
   .agebox{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;display:flex;flex-direction:column;overflow:hidden}
   .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
+  .agebox h3 .tag{margin-left:auto;font-size:.74rem;color:var(--muted);font-weight:600;white-space:nowrap}
   .agebox .body2{padding:.3rem .45rem;overflow:auto;flex:1;min-height:0;column-count:2;column-gap:.7rem}
   .body2 .row{break-inside:avoid;padding:.22rem .4rem;gap:.4rem}
   .body2 .chip{min-width:3.2rem;font-size:.9rem;padding:.2rem .3rem}
@@ -217,8 +218,8 @@
     <div class="panel compact" style="grid-column:3;grid-row:3"><h2>📜 Cert sắp hết hạn <span class="tag" id="certsTag">theo hạn</span></h2><div class="body cert2" id="certs"></div></div>
     <div class="panel compact hero" style="grid-row:4"><h2>⏳ Cảnh báo tuổi thiết bị <span class="tag">projector 24/7 · ổ cứng server · bóng đèn</span></h2>
       <div class="body herobody">
-        <div class="agebox"><h3>📽️ Projector &gt; 5 năm</h3><div class="body2" id="projage"></div></div>
-        <div class="agebox"><h3>💽 Ổ cứng server đã già</h3><div class="body2" id="diskage"></div></div>
+        <div class="agebox"><h3>📽️ Projector &gt; 5 năm <span class="tag" id="projageTag"></span></h3><div class="body2" id="projage"></div></div>
+        <div class="agebox"><h3>💽 Ổ cứng server đã già <span class="tag" id="diskageTag"></span></h3><div class="body2" id="diskage"></div></div>
         <div class="agebox"><h3>🔆 Bóng đèn sắp thay <span class="tag" style="margin-left:auto;font-size:.72rem;color:var(--muted);font-weight:600">theo giờ</span></h3><div class="body2" id="lamps"></div></div>
       </div></div>
   </section>
@@ -352,10 +353,8 @@ function renderLightSources(ls){
   el.innerHTML=`<div class="lsbar">${seg}</div>${rows}${unk}`;
 }
 
-function renderAge(id, list, kind){
-  const el=$(id); if(!el) return;
-  const arr=list||[];
-  el.innerHTML = arr.map(a=>{
+function ageRowsHtml(arr, kind){
+  return (arr||[]).map(a=>{
     const cl=a.lvl==='crit'?'crit':'warn';
     const chip = kind==='proj' ? (a.years+' n') : (Math.round((a.hours||0)/1000)+'k h');
     const sub = kind==='proj'
@@ -364,6 +363,8 @@ function renderAge(id, list, kind){
     return `<div class="row"><div class="chip ${cl}">${chip}</div><div class="meta"><b>${esc(a.dev)}</b><span>${esc(sub)}</span></div></div>`;
   }).join("") || `<div class="row"><div class="meta"><span>Không có thiết bị nào quá tuổi. 🎉</span></div></div>`;
 }
+function renderProjAgePage(el, slice, p){ el.innerHTML = ageRowsHtml(slice, 'proj'); }
+function renderDiskAgePage(el, slice, p){ el.innerHTML = ageRowsHtml(slice, 'disk'); }
 
 function renderLamps(list){
   const el=$("lamps"); if(!el) return;
@@ -402,8 +403,9 @@ function render(d){
   renderDeviceTypes(d.device_types, d.light_sources);
   setPager("cancelsites", d.cancel_sites, 8, renderCancelPage, "cancelTag", "tháng này");
   renderLamps(d.lamps);
-  renderAge('projage', d.projector_age, 'proj');
-  renderAge('diskage', d.server_disk, 'disk');
+  const _pa = d.projector_age || [], _da = d.server_disk || [];
+  setPager('projage', _pa, 6, renderProjAgePage, 'projageTag', '('+_pa.length+' thiết bị)');
+  setPager('diskage', _da, 6, renderDiskAgePage, 'diskageTag', '('+(_da.length*3)+' ổ cứng)');
 
 
   // certs — 2 cột, tự lật trang
@@ -438,6 +440,7 @@ function render(d){
   $("feed").innerHTML = feed.length ? (one+one) : `<span class="it"><span class="d">Chưa có sự cố gần đây.</span></span>`;
 
   // health
+  const sites = d.sites || [];
   const openTotal = k.open_incidents||0;
   const worst = openTotal===0 ? "ok" : (sites.some(s=>s.st==="crit")?"crit":sites.some(s=>s.st==="serious")?"serious":"warn");
   const map = {ok:["var(--ok)","var(--ok-bg)","HỆ THỐNG ỔN ĐỊNH"],warn:["var(--warn)","var(--warn-bg)","CÓ CẢNH BÁO"],
@@ -457,9 +460,9 @@ async function refresh(){
     const r = await fetch(window.WALL_ENDPOINT, {headers:{Accept:'application/json'}, credentials:'same-origin', cache:'no-store'});
     if (!r.ok) throw new Error('HTTP '+r.status);
     const d = await r.json();
-    render(d);
     lastOk = Date.now();
     $("stamp").classList.remove('stale');
+    try { render(d); } catch (err) { console.error('render error', err); }
   } catch (e) {
     $("stamp").classList.add('stale');
     if (!lastOk) { $("healthText").textContent = "KHÔNG TẢI ĐƯỢC DỮ LIỆU"; }
