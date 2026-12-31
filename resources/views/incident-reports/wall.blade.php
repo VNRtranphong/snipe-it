@@ -170,11 +170,11 @@
   .foot .lead{display:flex;align-items:center;gap:.55rem;font-weight:800;color:var(--crit);white-space:nowrap;font-size:1.05rem}
   .foot .lead .b{width:.85rem;height:.85rem;border-radius:50%;background:var(--crit);animation:pulse 1.4s infinite}
   .ticker{flex:1;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent)}
-  .ticker .track{display:inline-block;padding-left:100%;animation:scroll 100s linear infinite}
+  .ticker .track{display:inline-block;will-change:transform}
   .ticker .it{display:inline-block;margin:0 2rem;font-size:1.05rem}
   .ticker .it b{color:var(--ink)} .ticker .it .c{color:var(--accent);font-weight:700} .ticker .it .d{color:var(--muted)}
   .ticker .it .s-open{color:var(--warn);font-weight:700} .ticker .it .s-done{color:var(--ok);font-weight:700}
-  @keyframes scroll{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+  @keyframes scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
   .stamp{color:var(--faint);font-size:.85rem;white-space:nowrap;display:flex;align-items:center;gap:.45rem}
   .stamp .live{width:.6rem;height:.6rem;border-radius:50%;background:var(--ok)}
   .stamp.stale .live{background:var(--crit)}
@@ -382,6 +382,26 @@ function tick(){
   $("dte").textContent = `${DOW[n.getDay()]}, ${pad(n.getDate())}/${pad(n.getMonth()+1)}/${n.getFullYear()}`;
 }
 
+/* Ticker cuộn bằng JS (chạy cả trên trình duyệt server/kiosk không chạy CSS animation) */
+let _feedX = 0, _feedHalf = 0, _feedRAF = 0, _feedLast = 0;
+function feedStep(now){
+  const dt = _feedLast ? Math.min(0.1, (now - _feedLast) / 1000) : 0;
+  _feedLast = now;
+  const el = $("feed");
+  if (el) {
+    _feedX -= 45 * dt;                                   // 45 px/s, chậm vừa đọc
+    if (_feedHalf > 0 && -_feedX >= _feedHalf) { _feedX += _feedHalf; }   // lặp liền mạch
+    el.style.transform = "translateX(" + _feedX.toFixed(1) + "px)";
+  }
+  _feedRAF = requestAnimationFrame(feedStep);
+}
+function startFeedMarquee(){
+  const el = $("feed"); if (!el) { return; }
+  _feedHalf = el.scrollWidth / 2;                        // bề rộng 1 bản (nội dung nhân đôi)
+  _feedX = 0; _feedLast = 0;
+  if (!_feedRAF) { _feedRAF = requestAnimationFrame(feedStep); }
+}
+
 function render(d){
   $("yr").textContent = d.year;
   const k = d.kpi || {};
@@ -437,7 +457,13 @@ function render(d){
   // feed
   const feed = (d.feed||[]);
   const one = feed.map(f=>`<span class="it"><b>${esc(f.t)}</b> · <span class="c">${esc(f.c)}</span> — <span class="d">${esc(f.d)}</span> · <span class="s-${f.s}">${f.s==="open"?"ĐANG MỞ":"XONG"}</span></span>`).join("");
-  $("feed").innerHTML = feed.length ? (one+one) : `<span class="it"><span class="d">Chưa có sự cố gần đây.</span></span>`;
+  const feedEl = $("feed");
+  const feedHtml = feed.length ? (one+one) : `<span class="it"><span class="d">Chưa có sự cố gần đây.</span></span>`;
+  if (feedEl.getAttribute('data-h') !== feedHtml) {          // chỉ cập nhật khi feed đổi
+    feedEl.setAttribute('data-h', feedHtml);
+    feedEl.innerHTML = feedHtml;
+    startFeedMarquee();
+  }
 
   // health
   const sites = d.sites || [];
