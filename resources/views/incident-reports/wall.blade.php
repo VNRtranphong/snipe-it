@@ -54,7 +54,7 @@
   .kpi.crit .val{color:var(--crit)} .kpi.warn .val{color:var(--warn)} .kpi.serious .val{color:var(--serious)} .kpi.ok .val{color:var(--ok)}
   .kpi.crit{background:linear-gradient(180deg,var(--crit-bg),var(--surface))}
 
-  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.5fr 1.2fr .6fr .66fr;gap:.55rem;min-height:0}
+  .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1.5fr 1.15fr .58fr .85fr;gap:.55rem;min-height:0}
   .agebox{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);border-radius:.8rem;display:flex;flex-direction:column;overflow:hidden}
   .agebox h3{font-size:1.15rem;font-weight:700;padding:.5rem .8rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
   .agebox h3 .tag{margin-left:auto;font-size:.74rem;color:var(--muted);font-weight:600;white-space:nowrap}
