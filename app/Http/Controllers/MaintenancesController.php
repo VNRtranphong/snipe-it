@@ -11,10 +11,13 @@ use App\Models\Asset;
 use App\Models\Company;
 use App\Models\Maintenance;
 use App\Models\MaintenanceType;
+use App\Services\BudgetAppClient;
 use App\Services\MaintenanceForms\IncidentDocumentService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -87,7 +90,7 @@ class MaintenancesController extends Controller
      *
      * @since [v1.8]
      */
-    public function store(ImageUploadRequest $request): RedirectResponse
+    public function store(ImageUploadRequest $request, BudgetAppClient $budget): RedirectResponse
     {
         $this->authorize('update', Asset::class);
         $this->validateUploadedFiles($request);
@@ -114,6 +117,7 @@ class MaintenancesController extends Controller
 
             // Save the asset maintenance data
             $maintenance->asset_id = $asset->id;
+            $this->applyBudgetSpareLinks($maintenance, $request, $budget);
             $maintenance->asset_maintenance_type = $request->input('asset_maintenance_type');
             $maintenance->maintenance_type_id = $request->input('maintenance_type_id');
             $maintenance->name = $request->input('name');
@@ -203,7 +207,7 @@ class MaintenancesController extends Controller
      *
      * @since [v1.8]
      */
-    public function update(ImageUploadRequest $request, Maintenance $maintenance): View|RedirectResponse
+    public function update(ImageUploadRequest $request, Maintenance $maintenance, BudgetAppClient $budget): View|RedirectResponse
     {
         $this->authorize('update', Asset::class);
         $this->authorize('update', $maintenance->asset);
@@ -224,6 +228,7 @@ class MaintenancesController extends Controller
         $maintenance->incident_remark = $request->input('incident_remark');
         $maintenance->incident_solution = $request->input('incident_solution');
         $maintenance->incident_materials = $request->input('incident_materials');
+        $this->applyBudgetSpareLinks($maintenance, $request, $budget);
         $request->handleImages($maintenance);
 
         $shouldLogComplete = $this->applyCompletionState(
@@ -251,6 +256,117 @@ class MaintenancesController extends Controller
         }
 
         return redirect()->back()->withInput()->withErrors($maintenance->getErrors());
+    }
+
+    /**
+     * AJAX: các lần xuất spare part bên budget app cho (các) thiết bị đang
+     * chọn mà CHƯA gắn vào maintenance nào. Dùng cho ô chọn trên form.
+     */
+    public function budgetSpare(Request $request, BudgetAppClient $budget): JsonResponse
+    {
+        $this->authorize('update', Asset::class);
+
+        $assetIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('asset_ids', [])))));
+        if ($assetIds === [] || ! $budget->isEnabled()) {
+            return response()->json(['rows' => []]);
+        }
+
+        $linked = $this->linkedBudgetCostIds();
+        $rows = [];
+        try {
+            foreach ($assetIds as $assetId) {
+                foreach ($budget->assetSpareUsage($assetId) as $row) {
+                    $costId = (int) ($row['cost_id'] ?? 0);
+                    if ($costId > 0 && ! in_array($costId, $linked, true)) {
+                        $rows[] = $row;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Budget app: không lấy được spare theo thiết bị. '.$e->getMessage());
+
+            return response()->json(['rows' => []]);
+        }
+
+        return response()->json(['rows' => $rows]);
+    }
+
+    /**
+     * Mọi cost_id (bên budget app) đã gắn vào bất kỳ maintenance nào — để
+     * không cho chọn lại lần xuất đã gắn.
+     *
+     * @return array<int, int>
+     */
+    private function linkedBudgetCostIds(): array
+    {
+        $ids = [];
+        Maintenance::query()
+            ->whereNotNull('budget_spare_links')
+            ->get(['id', 'budget_spare_links'])
+            ->each(function (Maintenance $maintenance) use (&$ids): void {
+                foreach ((array) $maintenance->budget_spare_links as $costId) {
+                    $ids[] = (int) $costId;
+                }
+            });
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Gắn các lần xuất spare part (đã chọn trên form) vào maintenance: điền
+     * thêm dòng vật tư, cộng chi phí (chỉ khi còn trống) và lưu cost_id để
+     * chống trùng. Idempotent: chỉ xử lý cost_id mới, lấy số liệu gốc từ
+     * budget app (không tin dữ liệu client).
+     */
+    private function applyBudgetSpareLinks(Maintenance $maintenance, Request $request, BudgetAppClient $budget): void
+    {
+        $selected = array_filter(array_map('intval', (array) $request->input('budget_spare_cost_ids', [])));
+        if ($selected === [] || ! $budget->isEnabled() || ! $maintenance->asset_id) {
+            return;
+        }
+
+        $existing = array_map('intval', (array) $maintenance->budget_spare_links);
+
+        // Budget app chết không được chặn việc lưu maintenance.
+        $usage = [];
+        try {
+            foreach ($budget->assetSpareUsage((int) $maintenance->asset_id) as $row) {
+                $usage[(int) $row['cost_id']] = $row;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Budget app: không gắn được spare vào maintenance. '.$e->getMessage());
+
+            return;
+        }
+
+        $newIds = [];
+        $lines = [];
+        $addedCost = 0.0;
+        foreach ($selected as $costId) {
+            if (! isset($usage[$costId]) || in_array($costId, $existing, true)) {
+                continue;
+            }
+            $row = $usage[$costId];
+            $qty = rtrim(rtrim(number_format((float) ($row['qty'] ?? 0), 2, '.', ''), '0'), '.');
+            $name = trim((string) ($row['part_name'] ?? ''));
+            $code = trim((string) ($row['part_code'] ?? ''));
+            $lines[] = ($name !== '' ? $name : ('#'.$costId)).($code !== '' ? ' ['.$code.']' : '').' ×'.$qty;
+            $addedCost += (float) ($row['amount'] ?? 0);
+            $newIds[] = $costId;
+        }
+
+        if ($newIds === []) {
+            return;
+        }
+
+        $materials = trim((string) $maintenance->incident_materials);
+        $maintenance->incident_materials = trim($materials."\n".implode("\n", $lines));
+
+        if (blank($maintenance->cost) && $addedCost > 0) {
+            $maintenance->cost = $addedCost;
+        }
+
+        $maintenance->budget_spare_links = array_values(array_unique(array_merge($existing, $newIds)));
     }
 
     /**

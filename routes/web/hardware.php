@@ -232,6 +232,11 @@ Route::group(['middleware' => ['auth']], function () {
             ->push(trans('admin/maintenances/general.create'))
         );
 
+    // AJAX: spare part bên budget app cho form maintenance (đặt trước route
+    // wildcard maintenances/{maintenance} để không bị nuốt làm tham số).
+    Route::get('maintenances/budget-spare', [MaintenancesController::class, 'budgetSpare'])
+        ->name('maintenances.budgetSpare');
+
     Route::post('maintenances', [MaintenancesController::class, 'store'])
         ->name('maintenances.store');
 

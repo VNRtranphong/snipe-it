@@ -78,6 +78,7 @@ class Maintenance extends SnipeModel implements CompanyableChild
         'start_date' => 'datetime',
         'expected_completion_date' => 'datetime',
         'completed_at' => 'datetime',
+        'budget_spare_links' => 'array',
     ];
 
     /**
@@ -114,6 +115,9 @@ class Maintenance extends SnipeModel implements CompanyableChild
         'incident_remark',
         'incident_solution',
         'incident_materials',
+        // Mảng cost_id (bên budget app) của các lần xuất spare part đã gắn
+        // vào maintenance này. Lưu JSON, cast sang array.
+        'budget_spare_links',
         'checked_out_to_id',
         'checked_out_to_type',
         'responsible_party_id',

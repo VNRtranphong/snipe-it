@@ -176,6 +176,29 @@
                     placeholder="Vật tư cần dùng — đưa vào mục C (Vật tư) trên Service Report"
                 />
 
+                @if (filled(config('budget.token')) && filled(config('budget.url')))
+                <x-form.row
+                    :label="'Spare đã xuất (budget app)'"
+                    name="budget_spare_cost_ids"
+                >
+                    <x-slot:input>
+                        <select
+                            class="select2"
+                            multiple
+                            name="budget_spare_cost_ids[]"
+                            id="budget_spare_select"
+                            data-placeholder="Chọn lần xuất spare bên budget để gắn vào sự cố này"
+                            aria-label="budget_spare_cost_ids"
+                            style="width: 100%;"
+                        ></select>
+                        <p class="help-block">
+                            Chọn xong sẽ tự thêm vào “Vật tư cần dùng” và điền chi phí (khi chi phí còn trống) lúc lưu.
+                            Chỉ hiện những lần xuất spare <strong>chưa</strong> gắn vào sự cố nào khác.
+                        </p>
+                    </x-slot:input>
+                </x-form.row>
+                @endif
+
                 <x-input.image-upload :item="$item" :imagePath="app('maintenances_path')"/>
                 <x-input.file-upload inputId="maintenanceFileUpload"/>
 
@@ -201,4 +224,47 @@
 
     </x-container>
 
+@stop
+
+@section('moar_scripts')
+@if (filled(config('budget.token')) && filled(config('budget.url')))
+<script>
+(function () {
+    var $sel = $('#budget_spare_select');
+    if (!$sel.length) { return; }
+    var endpoint = '{{ route('maintenances.budgetSpare') }}';
+
+    function assetIds() {
+        @if ($item->id)
+            return [{{ (int) ($item->asset->id ?? 0) }}];
+        @else
+            var v = $('#assigned_assets_select').val() || [];
+            return (Array.isArray(v) ? v : [v]).filter(Boolean);
+        @endif
+    }
+
+    function reload() {
+        var ids = assetIds();
+        $sel.val(null).empty().trigger('change');
+        if (!ids.length) { return; }
+        $.getJSON(endpoint, { 'asset_ids': ids }, function (data) {
+            (data.rows || []).forEach(function (r) {
+                var label = (r.asset_tag ? r.asset_tag + ' — ' : '') +
+                            (r.part_name || ('#' + r.part_id)) +
+                            (r.part_code ? ' [' + r.part_code + ']' : '') +
+                            ' ×' + r.qty + (r.date ? ' (' + r.date + ')' : '');
+                $sel.append(new Option(label, r.cost_id, false, false));
+            });
+            $sel.trigger('change');
+        });
+    }
+
+    $sel.select2({ width: '100%', placeholder: $sel.data('placeholder'), allowClear: true });
+    @if (! $item->id)
+        $('#assigned_assets_select').on('change', reload);
+    @endif
+    reload();
+})();
+</script>
+@endif
 @stop

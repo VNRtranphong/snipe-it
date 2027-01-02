@@ -58,6 +58,18 @@ class BudgetAppClient
     }
 
     /**
+     * Các lần xuất spare part bên budget app đã gắn vào một thiết bị
+     * Snipe-IT (costs kind='suachua' có asset_id). Dùng để gắn vào
+     * maintenance của đúng thiết bị đó.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function assetSpareUsage(int $assetId): array
+    {
+        return $this->get('asset-spare-usage', ['asset_id' => $assetId])['rows'] ?? [];
+    }
+
+    /**
      * Toàn bộ part (cả kho kế toán lẫn kho kỹ thuật), tự lật trang. Truyền
      * `sp` / `tb` / `vt` để chỉ lấy một loại hàng.
      *
