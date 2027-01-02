@@ -271,11 +271,18 @@ class MaintenancesController extends Controller
             return response()->json(['rows' => []]);
         }
 
+        // Budget khớp theo asset_tag (mã tài sản), không theo id — id budget là
+        // id nội bộ, khác id Snipe. Dịch id Snipe -> asset_tag.
+        $tags = Asset::whereIn('id', $assetIds)->pluck('asset_tag')->filter()->unique()->values()->all();
+        if ($tags === []) {
+            return response()->json(['rows' => []]);
+        }
+
         $linked = $this->linkedBudgetCostIds();
         $rows = [];
         try {
-            foreach ($assetIds as $assetId) {
-                foreach ($budget->assetSpareUsage($assetId) as $row) {
+            foreach ($tags as $tag) {
+                foreach ($budget->assetSpareUsage((string) $tag) as $row) {
                     $costId = (int) ($row['cost_id'] ?? 0);
                     if ($costId > 0 && ! in_array($costId, $linked, true)) {
                         $rows[] = $row;
@@ -321,16 +328,17 @@ class MaintenancesController extends Controller
     private function applyBudgetSpareLinks(Maintenance $maintenance, Request $request, BudgetAppClient $budget): void
     {
         $selected = array_filter(array_map('intval', (array) $request->input('budget_spare_cost_ids', [])));
-        if ($selected === [] || ! $budget->isEnabled() || ! $maintenance->asset_id) {
+        $assetTag = (string) ($maintenance->asset?->asset_tag ?? '');
+        if ($selected === [] || ! $budget->isEnabled() || $assetTag === '') {
             return;
         }
 
         $existing = array_map('intval', (array) $maintenance->budget_spare_links);
 
-        // Budget app chết không được chặn việc lưu maintenance.
+        // Budget khớp theo asset_tag, và budget app chết không được chặn việc lưu.
         $usage = [];
         try {
-            foreach ($budget->assetSpareUsage((int) $maintenance->asset_id) as $row) {
+            foreach ($budget->assetSpareUsage($assetTag) as $row) {
                 $usage[(int) $row['cost_id']] = $row;
             }
         } catch (\Throwable $e) {

@@ -64,9 +64,13 @@ class BudgetAppClient
      *
      * @return array<int, array<string, mixed>>
      */
-    public function assetSpareUsage(int $assetId): array
+    public function assetSpareUsage(string $assetTag): array
     {
-        return $this->get('asset-spare-usage', ['asset_id' => $assetId])['rows'] ?? [];
+        if (trim($assetTag) === '') {
+            return [];
+        }
+
+        return $this->get('asset-spare-usage', ['asset_tag' => $assetTag])['rows'] ?? [];
     }
 
     /**
